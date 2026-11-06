@@ -3,9 +3,8 @@ name: siyuan-kernel-ops
 description: "Safely search, read, create, edit, move, and batch-process a local SiYuan knowledge base from an AI agent runtime through SiYuan's Kernel HTTP API. Use when the user mentions SiYuan/思源笔记, notebooks, documents, blocks, backlinks, attributes, SQL/full-text search, daily notes, or asks the agent to organize or write back knowledge. Prefer block-level, idempotent edits; protect block IDs, references, assets, and user data. Triggers: 思源 API, 读笔记库, 批量改笔记, 思源端口, 思源内核, 上传附件到思源."
 compatibility: Any AI agent runtime (WorkBuddy, ZCode, Claude Code, …) on Windows with Python 3 and local access to a running SiYuan desktop/kernel. Config lookup: SIYUAN_URL + SIYUAN_TOKEN → SIYUAN_CONF → D:\MyData\Warehouse\siyuan-backup\conf\conf.json → %USERPROFILE%\SiYuan\conf\conf.json → sibling D:\MyData\*\conf\conf.json. scripts/sy.py probes every token it finds against a data endpoint, so a stale config cannot masquerade as the live workspace.
 metadata:
-  version: "3.4.0"
+  version: "3.4.1"
   target: "Agent runtimes + SiYuan"
-  changelog: "3.4.0 (2026-11-03) — sy.py now discovers and authenticates multiple conf.json candidates (stale profile config vs live workspace config); connection rules rewritten around stale serverAddrs; Q10 += listDocsByPath needs the internal .sy path, hpath fails; Q12 += one-call createDocWithMd for whole articles (57K chars / 54 tables, live-tested). Earlier releases: see git log."
 ---
 
 # Agent runtimes × SiYuan — kernel operations
@@ -63,7 +62,7 @@ Accept `siyuan://blocks/<id>` links and extract the ID.
 | Notebook list | `/api/notebook/lsNotebooks` |
 | Notebook + human path → doc ID | `/api/filetree/getIDsByHPath` `{notebook, path}` |
 | ID → human path (display/verify) | `/api/filetree/getHPathByID` |
-| Keyword / natural language | `/api/search/fullTextSearchBlock` |
+| Keyword / natural language | `/api/search/fullTextSearchBlock` — `method` is a **number** (0 keyword / 1 query syntax / 2 SQL / 3 regex); a string fails with an unmarshal type error. Whole-KB search runs in ms (measured 40–300 ms), so search first |
 | Metadata, attributes, dates, bulk candidates | read-only `/api/query/sql` |
 
 Zero results → search. One → use it. Several → disambiguate; never silently pick the first. Don't recursively walk the whole KB unless path lookup and search both fail.
@@ -153,6 +152,7 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 | Asset link points at a file that isn't there | Q10 |
 | Doc won't drain to zero children while rebuilding | Q13 |
 | Your edits and the user's newer manual edits race | Q20 |
+| Freshly created doc "not found" by title search | Q21 |
 
 **Q1 · `updateBlock(rootId, markdown)` MERGES, it does not replace.** Old children survive alongside the new ones — re-export looks unchanged, `getChildBlocks` shows both. Fix A: delete every child ID first, then `updateBlock(rootId, markdown)`. Fix B (nuclear, changes the doc ID): `removeDocByID` + `createDocWithMd`. Stale blocks are the ones whose `updated="<ts>"` equals the doc's original creation timestamp.
 
@@ -204,6 +204,8 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 
 **Q20 · The user may be editing the same doc while you operate on it — and their edits include deletions.** A manual edit that lands between your `exportMdContent` baseline and the delete+rebuild gets overwritten, and the user's client can then sync its newer tree back — end state can mix both. Export the baseline immediately before surgery, not at session start; afterwards verify a fresh export for BOTH your marker strings and the user's content markers (their newest note, their added sections). Content that exists in your local copy but not in SiYuan is not automatically "lost" — the user may have deleted it on purpose; never "restore" it without asking. `verify_markers` in `scripts/siyuan_surgery.py` implements the dual-marker check.
 
+**Q21 · After `createDocWithMd` the SQL index lags — anchor verification on the returned doc id.** Right after creating, a `/api/query/sql` lookup by hpath/content can return 0 rows for a while (index rebuild), which reads as "doc not found" and tempts a re-create. The returned doc id is immediately usable: `getHPathByID` and `exportMdContent` work by id right away. Anchor every delivery on that id; never treat a title/hpath search miss as a failed create, and never auto-retry a create because of it (Operating contract 6). Keep delivery scripts stepwise — a verify step that exits non-zero silently skips a reloadUI bundled later in the same run; call reload as its own step. (Missed both ways in real deliveries; the create itself had always succeeded.)
+
 ## 9. Authoring workflow (primary use case)
 
 1. **Dedup first** — search before creating; prefer append or a block reference over a duplicate doc.
@@ -230,7 +232,7 @@ Writes: `Changed` (paths + IDs) / `Skipped` (already correct) / `Verified` (post
 | List docs | `/api/filetree/listDocsByPath` | requires `notebook` |
 | Create / rename / move / remove doc | `/api/filetree/createDocWithMd` · `renameDocByID` · `moveDocsByID` · `removeDocByID` | |
 | Daily note | `/api/filetree/createDailyNote` | |
-| Search | `/api/search/fullTextSearchBlock` · `/api/query/sql` | read-only SQL |
+| Search | `/api/search/fullTextSearchBlock` · `/api/query/sql` · `/api/search/searchAsset` | read-only SQL; searchAsset = asset-content search, needs `{k}` |
 | Read block | `/api/block/getBlockKramdown` · `getChildBlocks` · `getBlockInfo` · `getDocBlocksOrders` | |
 | Write block | `/api/block/updateBlock` · `appendBlock` · `prependBlock` · `insertBlock` · `moveBlock` · `deleteBlock` | see Q18 for parent fields |
 | Attributes | `/api/attr/getBlockAttrs` · `setBlockAttrs` | |
@@ -246,6 +248,6 @@ Writes: `Changed` (paths + IDs) / `Skipped` (already correct) / `Verified` (post
 | UI | `/api/ui/reloadUI` | then expect Q17 |
 | System | `/api/system/version` | not a valid liveness probe |
 
-**v3.8.8:** every endpoint above is live. AI/MCP/OIDC are **config-layer only** — there is no `/api/ai/*`, `/api/mcp/*` or `/api/auth/*` (all 404), and MCP is client-side, so exposing SiYuan to an external AI still needs a community plugin. Never edit `conf.json` while the kernel runs.
+**v3.8.9 (re-verified live):** every endpoint above is live. AI/MCP/OIDC are **config-layer only** — there is no `/api/ai/*`, `/api/mcp/*`, `/api/auth/*` or any embedding/vector endpoint (all 404): the kernel does no vectorization, its full-text search is a SQLite inverted index. RAG over a SiYuan KB means an external pipeline using export/query APIs as the corpus layer (community e.g. `siyuan-ai-companion`, `siyuan-mcp`); don't wait for kernel-side embeddings, and don't read the SQLite behind a running kernel for it. Never edit `conf.json` while the kernel runs.
 
 **Inline formatting traps:** `~text~` is SiYuan's subscript syntax — paired `~` in a page range (`112~216`) silently subscripts everything between them; use `-` instead, and don't try to "fix" it back to `~` (it re-parses). The double space after `**bold**` is normal serialization, not garbage. Rapid block-by-block `updateBlock` bursts lose or cross-contaminate writes — prefer one whole-document write for a full rewrite, and `exportMdContent` to a local file before touching an article.
