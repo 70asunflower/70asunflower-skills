@@ -136,21 +136,23 @@
   #side{
     grid-area:side;
     background:var(--panel); border-left:1px solid var(--line2);
-    display:flex; flex-direction:column; overflow:hidden;
+    display:flex; flex-direction:column;
+    overflow-y:auto; overflow-x:hidden;
   }
   .sec{border-bottom:1px solid var(--line); display:flex; flex-direction:column;
-       min-height:0; overflow:hidden}
+       flex-shrink:0;}
+  #props{flex:none; overflow:visible;}
   /* 图层树/历史可能几百行：没有滚动容器的话，flex 压缩后内容会溢出
      画到相邻面板上——文字重叠的根源 */
-  #layers{overflow:auto; max-height:38vh}
-  #hist{overflow:auto; max-height:30vh}
+  #layers{overflow:auto; max-height:28vh}
+  #hist{overflow:auto; max-height:22vh}
   .sec > h2{
     margin:0; padding:8px 12px; font-size:12.5px; font-weight:500;
     color:var(--mute); background:var(--head); border-bottom:1px solid var(--line);
     display:flex; justify-content:space-between; align-items:center;
   }
   .sec > h2 .cnt{font-family:ui-monospace,monospace; color:var(--ink)}
-  #viol{list-style:none; margin:0; padding:0; overflow:auto; max-height:46vh}
+  #viol{list-style:none; margin:0; padding:0; overflow:auto; max-height:36vh}
   #viol li{
     padding:7px 12px; border-bottom:1px solid var(--rule); cursor:pointer;
     display:flex; gap:7px; align-items:flex-start;
@@ -184,19 +186,19 @@
     text-align:right;
   }
   #props .rows{display:grid; grid-template-columns:auto 1fr;
-                gap:7px 10px; padding:10px 12px; align-items:center}
+                gap:5px 8px; padding:6px 12px; align-items:center}
   #props label{color:var(--mute); white-space:nowrap}
   #props .num{
-    width:100%; font-family:"Cascadia Mono",Consolas,monospace; font-size:12.5px;
+    min-width:0; flex:1; width:100%; font-family:"Cascadia Mono",Consolas,monospace; font-size:12px;
     background:var(--field); color:var(--ink); border:1px solid var(--line2);
-    border-radius:3px; padding:3px 6px; text-align:right;
+    border-radius:3px; padding:2px 5px; text-align:right;
   }
   #props .num:disabled{color:var(--mute); background:var(--hover)}
   #props textarea{
-    width:100%; min-height:56px; resize:vertical;
-    font:12.5px/1.6 "Segoe UI","Noto Sans SC","Microsoft YaHei UI",sans-serif;
+    width:100%; min-height:48px; resize:vertical;
+    font:12px/1.5 "Segoe UI","Noto Sans SC","Microsoft YaHei UI",sans-serif;
     background:var(--field); color:var(--ink);
-    border:1px solid var(--line2); border-radius:3px; padding:4px 6px;
+    border:1px solid var(--line2); border-radius:3px; padding:3px 6px;
   }
   #props textarea:focus{outline:1px solid var(--sel)}
   /* 图内就地编辑浮层：盖在文字原位上，字号/颜色/对齐都跟着原图走 */
@@ -214,9 +216,9 @@
     background:color-mix(in srgb, var(--sel) 10%, transparent);
   }
   #props .btnrow{display:flex; align-items:center; gap:4px;
-                 padding:0 12px 10px; flex-wrap:wrap}
-  #props .btnrow .lbl{color:var(--mute); margin-right:2px}
-  #props button.mini{padding:3px 8px; font-size:12px;
+                 padding:4px 12px 10px; flex-wrap:wrap}
+  #props .btnrow .lbl{color:var(--mute); margin-right:4px}
+  #props button.mini{padding:2px 7px; font-size:11.5px;
                      border:1px solid var(--line2); border-radius:3px}
   #props button.mini.on{background:var(--on); border-color:var(--onb)}
   #ops{overflow:auto; max-height:22vh; padding:2px 0}
@@ -238,7 +240,7 @@
   #ops .empty{padding:10px 12px; color:var(--mute); line-height:1.5}
   .hint{
     margin-top:auto; padding:9px 12px; color:var(--mute); font-size:11.5px;
-    line-height:1.8; border-top:1px solid var(--line);
+    line-height:1.8; border-top:1px solid var(--line); flex-shrink:0;
   }
   .hint kbd{
     font-family:ui-monospace,monospace; font-size:11px; color:var(--ink);
@@ -402,8 +404,9 @@
                 placeholder="文字内容；回车分行（自动转 tspan 多行），Ctrl+Enter 保存"></textarea>
     </div>
     <div class="rows" id="rows-box">
-      <label>宽</label><input id="p-w" class="num" type="number" step="1">
-      <label>高</label><input id="p-h" class="num" type="number" step="1">
+      <label>宽·高</label><span style="display:flex;gap:4px">
+        <input id="p-w" class="num" type="number" step="1" placeholder="宽">
+        <input id="p-h" class="num" type="number" step="1" placeholder="高"></span>
     </div>
     <div class="btnrow" id="row-nosize" style="display:none">
       <span class="lbl" id="nosize-lbl">该元素没有宽高属性，只能调图层</span>
@@ -464,7 +467,7 @@ const UNIT_MM = {{UNIT_MM}};
 const NS = 'http://www.w3.org/2000/svg';
 let state = {violations: [], ops: [], touched: [], unit_mm: UNIT_MM};
 let sel = null, selId = null, selIds = [], dragging = null, resizing = null,
-    marquee = null, zoom = 1;
+    marquee = null, zoom = 1, userZoomed = false;
 let gridOn = true, snapOn = true, gridStep = 20, invert = true;
 // 所有写操作串成一条链。裸 fetch 并发时，/undo 可能抢在 /apply 前面到，
 // 撤掉的是上一条 op，用户这次撤销白按，文件里还多一条不该有的改动。
@@ -685,12 +688,26 @@ function fitZoom(){
   // 「适应」不是回到 100%：zoom=1 时画板宽已等于可用宽，但高度方向可能超出窗口。
   // 按 viewBox 宽高比算出「宽和高都放得下」的最大缩放；宽本就装得下，所以上限是 1。
   const s = svgEl();
-  const vb = s && s.viewBox.baseVal;
-  if(!vb || !vb.width) return 1;
+  if(!s) return 1;
+  let vw = 0, vh = 0;
+  if(s.viewBox && s.viewBox.baseVal && s.viewBox.baseVal.width > 0){
+    vw = s.viewBox.baseVal.width;
+    vh = s.viewBox.baseVal.height;
+  } else {
+    vw = parseFloat(s.getAttribute('width')) || 0;
+    vh = parseFloat(s.getAttribute('height')) || 0;
+  }
+  if(!vw || !vh){
+    try{
+      const b = s.getBBox();
+      vw = b.width; vh = b.height;
+    }catch(_){}
+  }
+  if(!vw || !vh) return 1;
   const availW = Math.max(200, stage.clientWidth - 48);
   const availH = Math.max(120, stage.clientHeight - 48);
   const w1 = baseWidth();
-  const h1 = w1 * vb.height / vb.width;
+  const h1 = w1 * vh / vw;
   return Math.min(1, availW / w1, availH / h1);
 }
 
@@ -1447,9 +1464,9 @@ window.addEventListener('keydown', async e=>{
     if(!spaceDown){ spaceDown = true; stage.classList.add('space-pan'); }
     return;
   }
-  if(e.key === '+' || e.key === '='){ setZoom(zoom * 1.2); return; }
-  if(e.key === '-' || e.key === '_'){ setZoom(zoom / 1.2); return; }
-  if(e.key === '0'){ setZoom(fitZoom()); return; }
+  if(e.key === '+' || e.key === '='){ userZoomed = true; setZoom(zoom * 1.2); return; }
+  if(e.key === '-' || e.key === '_'){ userZoomed = true; setZoom(zoom / 1.2); return; }
+  if(e.key === '0'){ userZoomed = false; setZoom(fitZoom()); return; }
   if(e.key === 'g' || e.key === 'G'){ toggleGrid(); return; }
   if(e.key === 's' || e.key === 'S'){ toggleSnap(); return; }
   if(e.key === 't' || e.key === 'T'){ toggleTheme(); return; }
@@ -1533,6 +1550,7 @@ window.addEventListener('blur', function(){
 stage.addEventListener('wheel', e=>{
   if(!e.ctrlKey) return;
   e.preventDefault();
+  userZoomed = true;
   // 以光标为锚点缩放：光标按住的那个内容点在缩放前后都不动。
   // 没有锚点的话图形朝左上角跑，大图一放大就迷路。
   const z0 = zoom;
@@ -1658,7 +1676,7 @@ async function refresh(){
   }
   selEl.value = String(state.file || '').split(/[\\/]+/).pop();
   selEl.onchange = function(){
-    location.href = '/?file=' + encodeURIComponent(this.value) + '&z=' + zoom.toFixed(2);
+    location.href = '/?file=' + encodeURIComponent(this.value) + (userZoomed ? '&z=' + zoom.toFixed(2) : '');
   };
   // 心跳：页面开着每 15s 报一次到。服务端靠它做「空闲自关」——
   // 关标签页后心跳停止，到点服务自行退出；刷新/切走再回来都算活跃。
@@ -1907,9 +1925,9 @@ canvas.addEventListener('dblclick', function(e){
   }
 });
 
-document.getElementById('zoom-in').onclick  = function(){ setZoom(zoom * 1.2); };
-document.getElementById('zoom-out').onclick = function(){ setZoom(zoom / 1.2); };
-document.getElementById('zoom-fit').onclick = function(){ setZoom(fitZoom()); };
+document.getElementById('zoom-in').onclick  = function(){ userZoomed = true; setZoom(zoom * 1.2); };
+document.getElementById('zoom-out').onclick = function(){ userZoomed = true; setZoom(zoom / 1.2); };
+document.getElementById('zoom-fit').onclick = function(){ userZoomed = false; setZoom(fitZoom()); };
 document.getElementById('undo').onclick     = undo;
 document.getElementById('redo').onclick     = redo;
 document.getElementById('t-grid').onclick   = toggleGrid;
@@ -1948,15 +1966,20 @@ document.getElementById('grid-step').onchange = function(e){
   else e.target.value = gridStep;
 };
 
-/* ---------- 侧栏分区折叠（记住状态） ---------- */
+/* ---------- 侧栏分区折叠（记住状态，默认折叠改动与历史） ---------- */
 (function(){
   const KEY = 'layoutfix.fold';
   let saved = {};
   try{ saved = JSON.parse(localStorage.getItem(KEY) || '{}'); }catch(_){}
-  ['sec-viol','sec-ops'].forEach(function(id){
+  const defaultCollapsed = {
+    'sec-ops': true,
+    'sec-hist': true,
+  };
+  ['sec-viol','sec-ops','sec-hist','sec-layers'].forEach(function(id){
     const sec = document.getElementById(id);
     if(!sec) return;
-    if(saved[id]){
+    const isCollapsed = saved[id] !== undefined ? !!saved[id] : !!defaultCollapsed[id];
+    if(isCollapsed){
       sec.classList.add('collapsed');
       const tw = sec.querySelector('.tw');
       if(tw) tw.textContent = '▸';
@@ -1983,7 +2006,10 @@ try{
 try{
   const q = new URLSearchParams(location.search);
   const qz = parseFloat(q.get('z'));
-  if(isFinite(qz) && qz > 0) zoom = Math.min(4, Math.max(0.2, qz));
+  if(isFinite(qz) && qz > 0){
+    zoom = Math.min(4, Math.max(0.2, qz));
+    userZoomed = true;
+  }
   // ?sel=text:4 打开即选中该元素。agent 报违例时可以直接给出可点的链接，
   // 人点开就停在出问题的那个元素上，不用在图里找。
   const qs = q.get('sel');
@@ -2475,12 +2501,23 @@ refresh = async function(){
   if(cmpOn) placeOverlay();
 };
 const _oldResize = null;
-window.addEventListener('resize', function(){ updateMinimap(); if(cmpOn) placeOverlay(); });
+window.addEventListener('resize', function(){
+  if(!userZoomed){
+    setZoom(fitZoom());
+  } else {
+    applyZoom();
+  }
+  updateMinimap();
+  if(cmpOn) placeOverlay();
+});
 
 refresh().then(function(){
   gridStep = autoGridStep();
   document.getElementById('grid-step').value = gridStep;
   drawGrid();
+  if(!userZoomed){
+    setZoom(fitZoom());
+  }
 });
 </script>
 </body>
