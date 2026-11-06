@@ -61,6 +61,42 @@
   button:hover{background:var(--hover); color:var(--ink); border-color:var(--line)}
   button.on{background:var(--on); color:var(--ink); border-color:var(--onb); font-weight:600}
   button:active{opacity:0.85}
+  button.btn-save{
+    background:var(--sel); color:#ffffff; font-weight:600;
+    border:1px solid transparent; border-radius:5px;
+    padding:4px 10px; box-shadow:0 1px 3px rgba(37,99,235,0.25);
+  }
+  button.btn-save:hover{opacity:0.92; color:#ffffff; background:var(--sel)}
+  button.btn-save:active{opacity:0.8}
+  button.btn-save.saved{background:var(--ok) !important; color:#ffffff !important; box-shadow:0 1px 3px rgba(16,185,129,0.25)}
+  html[data-theme="dark"] button.btn-save{color:#090d16}
+  html[data-theme="dark"] button.btn-save.saved{color:#ffffff}
+
+  .num-wrap{
+    position:relative; display:inline-flex; align-items:center; flex:1; min-width:0;
+  }
+  .num-wrap .num{
+    width:100%; padding-right:22px !important; text-align:right;
+  }
+  .num-wrap .u{
+    position:absolute; right:6px; top:50%; transform:translateY(-50%);
+    font-size:11px; color:var(--mute); pointer-events:none; user-select:none;
+    font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
+  }
+  .lbl-u{
+    font-size:11px; color:var(--mute); font-weight:normal; margin-left:2px;
+  }
+  .mm-hint{
+    font-size:11px; color:var(--mute); font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
+    line-height:1.2; padding-left:1px;
+  }
+  .num-wrap input[type=number]::-webkit-inner-spin-button,
+  .num-wrap input[type=number]::-webkit-outer-spin-button{
+    -webkit-appearance:none; margin:0;
+  }
+  .num-wrap input[type=number]{
+    -moz-appearance:textfield;
+  }
   #topbar .num{
     font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:12px;
     background:var(--field); border:1px solid var(--line2); border-radius:5px;
@@ -331,7 +367,10 @@
   <div class="grp">
     <button id="t-grid" class="on" title="显示网格 (G)">网格</button>
     <span class="lbl">步距</span>
-    <input id="grid-step" class="num" value="20">
+    <div class="num-wrap" style="width:62px;flex:none">
+      <input id="grid-step" class="num" value="20" style="width:100%;padding-right:22px !important">
+      <span class="u">px</span>
+    </div>
     <button id="t-snap" class="on" title="自动吸附 (S)">吸附</button>
   </div>
   <div class="vsep"></div>
@@ -342,8 +381,11 @@
     <button id="zoom-fit" title="适应窗口，宽和高都放得下 (0)">适应</button>
   </div>
   <div class="vsep"></div>
-  <button id="undo" title="撤销 (Ctrl+Z)">撤销</button>
-  <button id="redo" title="重做 (Ctrl+Shift+Z)">重做</button>
+  <div class="grp">
+    <button id="btn-save" class="btn-save" title="保存所有改动到 SVG 文件 (Ctrl+S)">保存</button>
+    <button id="undo" title="撤销 (Ctrl+Z)">撤销</button>
+    <button id="redo" title="重做 (Ctrl+Shift+Z)">重做</button>
+  </div>
   <div class="vsep"></div>
   <button id="t-shot" title="快照当前画面（用于前后叠加对比）">快照</button>
   <button id="t-cmp" title="与快照叠加对比（再点关闭）" disabled>对比</button>
@@ -395,24 +437,54 @@
     <h2>属性 <span class="cnt" id="p-id">—</span>
       <span class="hintid" id="p-hint"></span></h2>
     <div class="rows" id="rows-text">
-      <label>字号</label><input id="p-fs" class="num" type="number" step="0.5">
+      <label>字号 <span class="lbl-u">(pt)</span></label>
+      <div class="num-wrap">
+        <input id="p-fs" class="num" type="number" step="0.5">
+        <span class="u">pt</span>
+      </div>
     </div>
     <div class="rows" id="rows-xy">
-      <label>X·Y</label><span style="display:flex;gap:4px">
-        <input id="p-x" class="num" type="number" step="1">
-        <input id="p-y" class="num" type="number" step="1"></span>
+      <label>X·Y <span class="lbl-u">(px)</span></label>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:0">
+        <div style="display:flex;gap:4px">
+          <div class="num-wrap">
+            <input id="p-x" class="num" type="number" step="1">
+            <span class="u">px</span>
+          </div>
+          <div class="num-wrap">
+            <input id="p-y" class="num" type="number" step="1">
+            <span class="u">px</span>
+          </div>
+        </div>
+        <div class="mm-hint" id="p-xy-mm"></div>
+      </div>
     </div>
     <div class="rows" id="rows-rot">
-      <label>旋转°</label><input id="p-rot" class="num" type="number" step="15">
+      <label>旋转 <span class="lbl-u">(°)</span></label>
+      <div class="num-wrap">
+        <input id="p-rot" class="num" type="number" step="15">
+        <span class="u">°</span>
+      </div>
     </div>
     <div class="rows" id="rows-content" style="grid-template-columns:1fr">
       <textarea id="p-text" rows="2" spellcheck="false"
                 placeholder="文字内容；回车分行（自动转 tspan 多行），Ctrl+Enter 保存"></textarea>
     </div>
     <div class="rows" id="rows-box">
-      <label>宽·高</label><span style="display:flex;gap:4px">
-        <input id="p-w" class="num" type="number" step="1" placeholder="宽">
-        <input id="p-h" class="num" type="number" step="1" placeholder="高"></span>
+      <label>宽·高 <span class="lbl-u">(px)</span></label>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:0">
+        <div style="display:flex;gap:4px">
+          <div class="num-wrap">
+            <input id="p-w" class="num" type="number" step="1" placeholder="宽">
+            <span class="u">px</span>
+          </div>
+          <div class="num-wrap">
+            <input id="p-h" class="num" type="number" step="1" placeholder="高">
+            <span class="u">px</span>
+          </div>
+        </div>
+        <div class="mm-hint" id="p-box-mm"></div>
+      </div>
     </div>
     <div class="btnrow" id="row-nosize" style="display:none">
       <span class="lbl" id="nosize-lbl">该元素没有宽高属性，只能调图层</span>
@@ -1111,6 +1183,7 @@ function showProps(el){
   document.getElementById('row-order').style.display =
     el.hasAttribute('data-fflock') ? 'none' : '';
 
+  const k = state.unit_mm || UNIT_MM || 0.26458;
   if(t){
     const cs = getComputedStyle(el);
     document.getElementById('p-fs').value = (parseFloat(cs.fontSize) || 0).toFixed(1);
@@ -1120,10 +1193,14 @@ function showProps(el){
     });
   } else if(hasBox){
     let b; try{ b = el.getBBox(); }catch(_){ b = {width: 0, height: 0}; }
-    document.getElementById('p-w').value =
-      (parseFloat(el.getAttribute('width')) || b.width).toFixed(1);
-    document.getElementById('p-h').value =
-      (parseFloat(el.getAttribute('height')) || b.height).toFixed(1);
+    const wVal = parseFloat(el.getAttribute('width')) || b.width;
+    const hVal = parseFloat(el.getAttribute('height')) || b.height;
+    document.getElementById('p-w').value = wVal.toFixed(1);
+    document.getElementById('p-h').value = hVal.toFixed(1);
+    const boxMm = document.getElementById('p-box-mm');
+    if(boxMm){
+      boxMm.textContent = '≈ ' + (wVal * k).toFixed(1) + ' × ' + (hVal * k).toFixed(1) + ' mm';
+    }
   }
   // X/Y 回填当前值（bbox 口径，transform 元素也成立）：空输入框看着像坏了。
   // 旋转只在无 transform 时回填——带 transform 的元素 p-rot 本来就拒绝修改，
@@ -1131,6 +1208,12 @@ function showProps(el){
   let pb; try{ pb = visualBox(el); }catch(_){ pb = null; }
   document.getElementById('p-x').value = pb ? pb.x.toFixed(1) : '';
   document.getElementById('p-y').value = pb ? pb.y.toFixed(1) : '';
+  const xyMm = document.getElementById('p-xy-mm');
+  if(pb && xyMm){
+    xyMm.textContent = '≈ ' + (pb.x * k).toFixed(1) + ' × ' + (pb.y * k).toFixed(1) + ' mm';
+  } else if(xyMm){
+    xyMm.textContent = '';
+  }
   const tf = el.getAttribute('transform');
   const rm = tf ? String(tf).match(/rotate\(\s*([-\d.]+)/) : null;
   const prot = document.getElementById('p-rot');
@@ -1551,6 +1634,11 @@ window.addEventListener('mouseup', async ()=>{
 });
 
 window.addEventListener('keydown', async e=>{
+  if((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')){
+    e.preventDefault();
+    saveChanges();
+    return;
+  }
   if(e.ctrlKey && e.key.toLowerCase() === 'z'){
     e.preventDefault();
     if(e.shiftKey) await redo(); else await undo();
@@ -1706,6 +1794,31 @@ async function doCommit(ffid, dx, dy){
     await refresh();
   }
   setHud(0,0);
+}
+
+function saveChanges(){
+  if(document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')){
+    document.activeElement.blur();
+  }
+  if(textEdit){
+    commitTextEdit();
+  }
+  if(nudge){
+    cancelNudge(true);
+  }
+  const fname = String(state.file || '').split(/[\\/]+/).pop() || 'SVG';
+  const cnt = state.ops ? state.ops.length : 0;
+  toast('✓ 已保存改动到 ' + fname + (cnt ? ' (共 ' + cnt + ' 处改动)' : ' (当前无未撤销改动)'));
+  const btn = document.getElementById('btn-save');
+  if(btn){
+    btn.classList.add('saved');
+    btn.textContent = '已保存';
+    clearTimeout(btn._st);
+    btn._st = setTimeout(function(){
+      btn.classList.remove('saved');
+      btn.textContent = '保存';
+    }, 1200);
+  }
 }
 
 function undo(){ return queue(doUndo); }
@@ -1988,6 +2101,26 @@ bindNum('p-fs', 'font-size');
 bindNum('p-w', 'width');
 bindNum('p-h', 'height');
 
+function updateMmHints(){
+  const k = state.unit_mm || UNIT_MM || 0.26458;
+  const xVal = parseFloat(document.getElementById('p-x').value);
+  const yVal = parseFloat(document.getElementById('p-y').value);
+  const xyMm = document.getElementById('p-xy-mm');
+  if(xyMm && isFinite(xVal) && isFinite(yVal)){
+    xyMm.textContent = '≈ ' + (xVal * k).toFixed(1) + ' × ' + (yVal * k).toFixed(1) + ' mm';
+  }
+  const wVal = parseFloat(document.getElementById('p-w').value);
+  const hVal = parseFloat(document.getElementById('p-h').value);
+  const boxMm = document.getElementById('p-box-mm');
+  if(boxMm && isFinite(wVal) && isFinite(hVal)){
+    boxMm.textContent = '≈ ' + (wVal * k).toFixed(1) + ' × ' + (hVal * k).toFixed(1) + ' mm';
+  }
+}
+['p-x','p-y','p-w','p-h'].forEach(function(id){
+  const el = document.getElementById(id);
+  if(el) el.addEventListener('input', updateMmHints);
+});
+
 /* 文字内容：change（失焦）提交；Ctrl+Enter 直接保存。
    服务端把 \n 编成 tspan，行距沿用图里原有的节奏。 */
 function commitText(id, text){
@@ -2032,6 +2165,7 @@ canvas.addEventListener('dblclick', function(e){
 document.getElementById('zoom-in').onclick  = function(){ userZoomed = true; setZoom(zoom * 1.2); };
 document.getElementById('zoom-out').onclick = function(){ userZoomed = true; setZoom(zoom / 1.2); };
 document.getElementById('zoom-fit').onclick = function(){ userZoomed = false; setZoom(fitZoom()); };
+document.getElementById('btn-save').onclick = saveChanges;
 document.getElementById('undo').onclick     = undo;
 document.getElementById('redo').onclick     = redo;
 document.getElementById('t-grid').onclick   = toggleGrid;
