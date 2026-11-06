@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333" />
+    </marker>
+  </defs>
+
+  <!-- 1. 越界文字测试 -->
+  <text id="t-out" x="-25" y="35" font-size="12" fill="#333">越界文字 OutOfCanvas</text>
+
+  <!-- Box A: 文字重叠测试 -->
+  <rect id="box-a" x="50" y="80" width="180" height="90" rx="6" fill="#f0f4fa" stroke="#1a63c8" stroke-width="1.5" />
+  <text id="t-ov1" x="70" y="125" font-size="14" fill="#333">数据采集通道 A</text>
+  <text id="t-ov2" x="110" y="128" font-size="14" fill="#b02a20">状态寄存器 Overlap</text>
+
+  <!-- Box B: 正常框 -->
+  <rect id="box-b" x="320" y="80" width="180" height="90" rx="6" fill="#f0f4fa" stroke="#1a63c8" stroke-width="1.5" />
+  <text id="t-box-b" x="410" y="130" font-size="14" text-anchor="middle" fill="#333">模块 B 正常居中</text>
+
+  <!-- Box C: 箭头贯穿目标框 -->
+  <rect id="box-c" x="580" y="80" width="160" height="90" rx="6" fill="#f0f4fa" stroke="#1a63c8" stroke-width="1.5" />
+  <text id="t-box-c" x="660" y="145" font-size="12" text-anchor="middle" fill="#666">模块 C</text>
+
+  <!-- 2. 贯穿箭头测试：终点深扎进 Box C 内部中心 (x=660, y=125) -->
+  <line id="arr-penetrate" x1="500" y1="125" x2="660" y2="125" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" />
+
+  <!-- 3. 悬空箭头测试：一端接 Box A (y=170)，另一端悬空在空白区 (y=250) -->
+  <line id="arr-dangle" x1="140" y1="170" x2="140" y2="250" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)" />
+
+  <!-- 4. 连线穿字测试：红线横贯文字核心区域 -->
+  <text id="t-collide" x="260" y="240" font-size="14" fill="#333">核心总线通讯载波</text>
+  <line id="line-cross" x1="210" y1="236" x2="430" y2="236" stroke="#d93a3a" stroke-width="2" />
+
+  <!-- 5. 居中偏心测试（Box D 中心在 x=230，文字在 x=180，支持一键居中） -->
+  <rect id="box-d" x="100" y="320" width="260" height="120" rx="6" fill="#fef8e7" stroke="#d97706" stroke-width="1.5" />
+  <text id="lbl-offcenter" x="180" y="385" font-size="14" text-anchor="middle" fill="#b45309">模块 D 偏心标签（待一键居中）</text>
+
+  <!-- Box E: 文字被后画形状覆盖测试 -->
+  <rect id="box-e" x="440" y="320" width="260" height="120" rx="6" fill="#fef8e7" stroke="#d97706" stroke-width="1.5" />
+  <text id="t-occluded" x="470" y="380" font-size="14" fill="#333">被遮盖的机密文本</text>
+  <!-- 6. 后画的不透明遮罩块盖住文本 -->
+  <rect id="rect-cover" x="465" y="360" width="150" height="30" rx="3" fill="#d97706" opacity="0.98" />
+
+  <!-- 7. 极小字号测试：4pt 标注 -->
+  <text id="t-tiny" x="440" y="470" font-size="4" fill="#888">注：本图参数为微型 4pt 极小字号标注说明</text>
+</svg>
