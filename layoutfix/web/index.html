@@ -510,15 +510,8 @@
       <span class="tw">▾</span></h2>
     <ul id="viol"></ul>
   </div>
-  <div class="sec foldable" id="sec-ops">
-    <h2>改动清单 <span class="cnt" id="ocnt">0</span>
-      <span class="tw">▾</span></h2>
-    <div id="ops">—</div>
-  </div>
   <div class="sec foldable" id="sec-hist">
     <h2>历史 <span class="cnt" id="hcnt">0</span>
-      <button class="bdg" id="h-undo" title="回退一步">↶</button>
-      <button class="bdg" id="h-redo" title="重做一步">↷</button>
       <span class="tw">▾</span></h2>
     <div id="hist"></div>
   </div>
@@ -2023,8 +2016,10 @@ const MODELABEL = {front: '置顶', back: '置底', forward: '上移', backward:
 
 function renderOps(){
   const box = document.getElementById('ops');
+  if(!box) return;
   box.innerHTML = '';
-  document.getElementById('ocnt').textContent = state.ops.length;
+  const ocnt = document.getElementById('ocnt');
+  if(ocnt) ocnt.textContent = state.ops.length;
   if(!state.ops.length){
     const d = document.createElement('div');
     d.className = 'empty';
@@ -2210,10 +2205,9 @@ document.getElementById('grid-step').onchange = function(e){
   let saved = {};
   try{ saved = JSON.parse(localStorage.getItem(KEY) || '{}'); }catch(_){}
   const defaultCollapsed = {
-    'sec-ops': true,
-    'sec-hist': true,
+    'sec-hist': false,
   };
-  ['sec-viol','sec-ops','sec-hist','sec-layers'].forEach(function(id){
+  ['sec-viol','sec-hist','sec-layers'].forEach(function(id){
     const sec = document.getElementById(id);
     if(!sec) return;
     const isCollapsed = saved[id] !== undefined ? !!saved[id] : !!defaultCollapsed[id];
@@ -2405,8 +2399,6 @@ function renderHist(){
     box.appendChild(row);
   });
 }
-document.getElementById('h-undo').onclick = function(){ undo(); };
-document.getElementById('h-redo').onclick = function(){ redo(); };
 
 /* ---------- 图层树（显隐 / 点选 / 折叠 / 组合解组入口） ---------- */
 const foldedG = new Set();    // 收起的组 eid（会话内视图状态，不落盘）
