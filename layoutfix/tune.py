@@ -25,7 +25,7 @@ import probe
 
 WEB = Path(__file__).parent / "web" / "index.html"
 
-SELFTEST = """<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+SELFTEST = r"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>layoutfix selftest</title><style>
 body{font:12px/1.75 "Segoe UI","Noto Sans SC",sans-serif;margin:0;background:#f4f4f2}
 #log{padding:12px 16px;font-family:"Cascadia Mono",Consolas,monospace;font-size:12px;white-space:pre-wrap}
