@@ -38,6 +38,7 @@ def targets() -> list[tuple[str, Path]]:
         ("zcode", HOME / ".zcode", "AGENTS.md"),
         ("gemini", HOME / ".gemini", "GEMINI.md"),
         ("workbuddy", HOME / ".workbuddy", "MEMORY.md"),
+        ("dsh", HOME / ".dsh", "AGENTS.md"),
     ]
     for name, base, fn in cands:
         if base.is_dir():
