@@ -6,6 +6,42 @@
 不要直接去改各 agent 的 `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` 里的同名区块——下次分发会被覆盖。
 
 <!-- BEGIN skillsync-rules -->
+## 删除：一律进回收站（硬规则，不可破坏）
+
+**任何删除都必须进回收站，禁止永久删除。没有例外，除非用户在当次对话里明确说「直接删掉」。**
+
+### 为什么不能只写 `SendToRecycleBin`
+
+Windows 要求 **Medium 及以上完整性级别**才能写 `$Recycle.Bin`。被沙箱（Low IL，`S-1-16-4096`）限制的进程调用
+`[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(..., SendToRecycleBin)` 或 Shell 的 `delete` 动词时，
+系统**拒绝移动后静默降级为永久删除，并且返回成功**。实测：沙箱下删除，回收站文件数不变，文件已消失且不可恢复。
+
+### 正确做法（三步，缺一不可）
+
+1. **先确认完整性级别**，Low 就直接停下，不要删：
+   ```powershell
+   whoami /groups | Select-String "Mandatory Label"   # Low = 不能安全删除
+   ```
+2. **用全盘访问执行删除**（沙箱下无法进回收站），并核对回收站确实多出条目：
+   ```powershell
+   $before = (Get-ChildItem "D:\`$Recycle.Bin","C:\`$Recycle.Bin" -Recurse -File -Force -EA SilentlyContinue).Count
+   Add-Type -AssemblyName Microsoft.VisualBasic
+   [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($absPath,
+     [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+     [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+   $after = (Get-ChildItem "D:\`$Recycle.Bin","C:\`$Recycle.Bin" -Recurse -File -Force -EA SilentlyContinue).Count
+   if ($after -le $before) { 报错：未进回收站，操作不可接受 }
+   ```
+   目录用 `DeleteDirectory`，参数相同。
+3. **报告可恢复性**：删完告诉用户删了什么、在哪块盘的回收站、怎么还原。
+
+### 明确禁止
+
+- `Remove-Item -Force`、`del`、`rd`、`rm`、`rm -rf`、`shutil.rmtree`、`os.remove`、`[IO.File]::Delete`
+- `git clean -fdx`、`pnpm store prune`、`npm cache clean --force` 这类**无法进回收站**的批量清理——
+  必须先跟用户说明影响面与体积，得到同意才执行；能改为「移动到工作区 `_trash/<时间戳>/`」的优先那样做。
+- 删除前不打路径和体积、删除后不核对结果，就直接说「已清理」。
+
 ## 用户级技能库
 
 本机所有 AI agent 的用户级技能放在同一处：`D:\Projects\agent\skills\`，分两个根：
