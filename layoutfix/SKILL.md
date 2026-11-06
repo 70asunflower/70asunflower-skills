@@ -47,15 +47,18 @@ $PY layoutfix.py layers fig.svg              # 图层结构报告（生成端自
 > 批量改动时每条都带 `--expect "目标里的几个字"`，对不上它会拒绝并告诉你
 > 那个编号现在指着什么。界面没这个坑——`refresh()` 每次重新取带编号的副本。
 
-## 五类检查
+## 检查项
 
 | code | 含义 | 判据 |
 |---|---|---|
 | `text_overlap` | 文字两两重叠 | 重叠高度 > 字号 12%，且面积占比 > 4% |
 | `text_occluded` | 文字被后画的不透明形状盖住 | 按绘制顺序（`seqno`）判断，覆盖 > 8% |
 | `text_out_of_canvas` | 文字超出画布被裁掉 | 渲染后会**整段消失**，截图看不出来 |
+| `text_line_collision` | 连线折线横穿文字 | 穿越文字核心区 > 0.4 × 字号 |
 | `arrow_dangling` | 箭头只接上了一头 | 两端都不挨框 = 图例箭头，跳过 |
-| `label_offcenter` | `text-anchor=middle` 的标签偏离容器中心 | 偏差 > 1.2mm |
+| `arrow_penetrating` | 箭头穿入框体内部 | 端点深入实心框内部 > 1.8mm |
+| `label_offcenter` | 居中标签偏离容器中心 | 偏差 > 1.2mm（界面提供一键居中） |
+| `font_too_small` | 印刷字号过小（--preflight） | 折算成品物理字号 < 6.0pt |
 
 ## 三条硬约定（改代码前必读）
 

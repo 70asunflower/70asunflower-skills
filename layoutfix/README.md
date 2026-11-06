@@ -42,8 +42,11 @@ pip install pymupdf
 | `text_overlap` | 两段文字包围盒相交 | error |
 | `text_occluded` | 文字先画、之后被不透明形状盖住（按绘制顺序判定） | error |
 | `text_out_of_canvas` | 文字超出画布，被 viewBox 裁掉 | error |
+| `text_line_collision` | 连线/折线横穿文字核心区（>0.4×字号） | warn |
 | `arrow_dangling` | 箭头一端接上框、另一端悬空 | warn |
-| `label_offcenter` | 居中标签没落在所在框的水平中心 | warn |
+| `arrow_penetrating` | 箭头端点深入实心框内部（>1.8mm） | warn |
+| `label_offcenter` | 居中标签没落在所在框的水平中心（界面提供一键居中） | warn |
+| `font_too_small` | 印刷字号过小（< 6.0pt，需 --preflight 或 --width-mm） | warn |
 
 `check` 的 JSON 输出里每条违例都带 `region`（违例区域坐标），可以直接喂给
 `snap --clip x,y,w,h` 只截那一小块来看——整图截图换成局部裁剪，视觉判断会准得多。

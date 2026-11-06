@@ -87,8 +87,11 @@ run(path, width_mm=None) -> dict     # 唯一对外入口，纯函数无副作�
 | 文字重叠 | `text_overlap` | 横向重叠 > 0.6 单位，且纵向重叠 > `0.12 × 字号`，且占较小者面积 > 4% |
 | 文字被盖 | `text_occluded` | 覆盖者 `seqno` 更大、`fill` 非 None、`fill_opacity > 0.95`、覆盖率 > 8% |
 | 超出画布 | `text_out_of_canvas` | 文字 bbox 越出页面矩形 0.6 单位以上 |
+| 连线穿字 | `text_line_collision` | 连线/折线穿越文字核心区相交长度 > 0.4 × 字号 |
 | 箭头悬空 | `arrow_dangling` | 一端距框 ≤ 2.5mm（视为接上）、另一端 > 2.5mm |
-| 标签偏心 | `label_offcenter` | `text-anchor=middle`，与宿主框中心水平偏差 > 1.2mm |
+| 箭头穿透 | `arrow_penetrating` | 箭头端点深入实心框内部 > 1.8mm |
+| 标签偏心 | `label_offcenter` | `text-anchor=middle`，与宿主框中心水平偏差 > 1.2mm（带一键居中） |
+| 字号偏小 | `font_too_small` | 折算成品物理字号 < 6.0pt（--preflight 预检） |
 
 三个必须保留的细节（删了就会误报/漏报）：
 1. `seqno` 交错排序决定 z-order，只比 bbox 会把整图文字判成被背景覆盖

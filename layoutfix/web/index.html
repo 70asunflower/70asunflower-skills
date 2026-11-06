@@ -159,11 +159,20 @@
   #viol .sev{flex:none; width:3px; align-self:stretch; border-radius:1px; margin-top:1px}
   #viol li.err .sev{background:var(--err)}
   #viol li.warn .sev{background:var(--warn)}
-  #viol .body{min-width:0}
+  #viol .body{min-width:0; flex:1}
   #viol .cat{
     font-size:11.5px; color:var(--mute); letter-spacing:.02em;
     display:flex; gap:6px; align-items:baseline;
   }
+  #viol .fix-btn{
+    margin-left:auto; align-self:center; font-size:11px;
+    padding:2px 8px; background:var(--sel); color:#fff;
+    border:1px solid transparent; border-radius:3px;
+    cursor:pointer; line-height:1.2; white-space:nowrap;
+    flex:none; transition:background .15s;
+  }
+  #viol .fix-btn:hover{background:#134b99}
+  #viol .fix-btn:active{opacity:0.8}
 
   #viol .msg{font-size:12.5px; line-height:1.45; word-break:break-word}
   #viol .empty{padding:11px 12px; color:var(--ok); font-size:12.5px}
@@ -1683,6 +1692,9 @@ const VLABEL = {
   text_occluded: '文字被遮挡',
   text_out_of_canvas: '超出画布',
   arrow_dangling: '箭头悬空',
+  arrow_penetrating: '箭头穿透',
+  text_line_collision: '连线穿字',
+  font_too_small: '字号过小',
   label_offcenter: '标签偏心'
 };
 
@@ -1726,6 +1738,17 @@ function renderViolations(){
     msg.textContent = text;           // 文字来自 SVG，不能当 HTML 解析
     body.appendChild(cat); body.appendChild(msg);
     li.appendChild(sev); li.appendChild(body);
+    if(v.fix && (v.fix.ffid || v.fix.id)){
+      const fixBtn = document.createElement('button');
+      fixBtn.className = 'fix-btn';
+      fixBtn.textContent = '居中';
+      fixBtn.title = '一键居中 (' + (v.fix.dx > 0 ? '+' : '') + v.fix.dx + ' 单位)';
+      fixBtn.onclick = function(e){
+        e.stopPropagation();
+        commit(v.fix.ffid || v.fix.id, v.fix.dx, v.fix.dy || 0);
+      };
+      li.appendChild(fixBtn);
+    }
     li.onclick = function(){ flash(v.ffids); };
     ul.appendChild(li);
   });

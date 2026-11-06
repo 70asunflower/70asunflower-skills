@@ -17,6 +17,15 @@ import argparse
 import sys
 from pathlib import Path
 
+if sys.platform == "win32":
+    try:
+        if sys.stdout and hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        if sys.stderr and hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 import edit
 import probe
 
@@ -24,6 +33,7 @@ import probe
 def cmd_check(a) -> int:
     return probe.main([a.file] + (["--json"] if a.json else [])
                       + (["--strict"] if a.strict else [])
+                      + (["--preflight"] if getattr(a, "preflight", False) else [])
                       + (["--width-mm", str(a.width_mm)] if a.width_mm else []))
 
 
@@ -212,6 +222,7 @@ def main(argv=None) -> int:
     p.add_argument("file")
     p.add_argument("--json", action="store_true")
     p.add_argument("--strict", action="store_true")
+    p.add_argument("--preflight", action="store_true", help="印刷合规预检（字号门禁等）")
     p.add_argument("--width-mm", type=float, default=None)
     p.set_defaults(fn=cmd_check)
 
@@ -260,7 +271,11 @@ def main(argv=None) -> int:
         return a.fn(a)
     except (ValueError, KeyError, RuntimeError, OSError) as exc:
         # agent 读的是这一行，不是 traceback：说清哪一步不行、怎么补救。
-        print(f"✗ {exc}", file=sys.stderr)
+        msg = f"✗ {exc}"
+        try:
+            print(msg, file=sys.stderr)
+        except UnicodeEncodeError:
+            print(f"[X] {exc}", file=sys.stderr)
         return 1
 
 

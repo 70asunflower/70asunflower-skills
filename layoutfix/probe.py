@@ -32,6 +32,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+if sys.platform == "win32":
+    try:
+        if sys.stdout and hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        if sys.stderr and hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 import pymupdf
 
 PT2MM = 25.4 / 72.0
@@ -81,12 +90,15 @@ class Violation:
     eids: list[str] = field(default_factory=list)
     region: tuple | None = None   # 违例区域，可直接喂给 snap --clip
     ffids: list[str] = field(default_factory=list)   # 浏览器可选中句柄
+    fix: dict | None = None       # 自动修复操作建议：{op, id/ffid, dx, dy, ...}
 
     def to_dict(self):
         d = {"code": self.code, "severity": self.severity,
              "msg": self.msg, "eids": self.eids, "ffids": self.ffids}
         if self.region:
             d["region"] = [round(v, 2) for v in self.region]
+        if self.fix:
+            d["fix"] = self.fix
         return d
 
 
@@ -132,7 +144,7 @@ def parse_svg(path: Path) -> dict[str, Any]:
         used[base] = n + 1
         return base if n == 0 else f"{base}-{n}"
 
-    rects, texts, arrows = [], [], []
+    rects, texts, arrows, connectors = [], [], [], []
     seq_counter: dict[str, int] = {}
     for el in root.iter():
         tag = _strip_ns(el.tag)
@@ -172,15 +184,17 @@ def parse_svg(path: Path) -> dict[str, Any]:
                 "anchor": el.get("text-anchor", "start"),
             })
         elif tag in ("polyline", "line", "path"):
-            if not el.get("marker-end"):
-                continue
             pts = _arrow_points(tag, el)
             if len(pts) >= 2:
-                arrows.append({"eid": el.get("id") or uid("a"),
-                               "ffid": ffid, "pts": pts})
+                if el.get("marker-end"):
+                    arrows.append({"eid": el.get("id") or uid("a"),
+                                   "ffid": ffid, "pts": pts})
+                else:
+                    connectors.append({"eid": el.get("id") or uid("line"),
+                                      "ffid": ffid, "pts": pts})
 
     return {"vb_w": vb_w, "vb_h": vb_h, "rects": rects, "texts": texts,
-            "arrows": arrows, "raw": raw}
+            "arrows": arrows, "connectors": connectors, "raw": raw}
 
 
 def _arrow_points(tag: str, el) -> list[tuple[float, float]]:
@@ -486,6 +500,130 @@ def check_dangling(svg: dict, k: float, gap_mm: float = 2.5) -> list[Violation]:
     return out
 
 
+def check_penetrating(svg: dict, k: float, tol_mm: float = 1.8) -> list[Violation]:
+    """箭头端点深深扎进框体内部（穿透）。
+
+    判据：箭头起点或端点落在某个实心框内部，且距离框的全部四条边都 > tol_mm。
+    """
+    out = []
+    arrows, rects = svg.get("arrows", []), svg.get("rects", [])
+    if not arrows or not rects:
+        return out
+    W, H = svg["vb_w"], svg["vb_h"]
+    canvas_area = W * H or 1.0
+    boxes = [r for r in rects if r["w"] * r["h"] < 0.45 * canvas_area]
+    if not boxes:
+        return out
+
+    for a in arrows:
+        ends = [("起点", a["pts"][0]), ("端点", a["pts"][-1])]
+        for label, (px, py) in ends:
+            for r in boxes:
+                x0, y0 = r["x"], r["y"]
+                x1, y1 = x0 + r["w"], y0 + r["h"]
+                if x0 <= px <= x1 and y0 <= py <= y1:
+                    inner_dist = min(px - x0, x1 - px, py - y0, y1 - py) * k
+                    if inner_dist > tol_mm:
+                        out.append(Violation(
+                            "arrow_penetrating", "warn",
+                            f"箭头{label}穿入框体内部 {inner_dist:.1f}mm",
+                            [a["eid"], r["eid"]],
+                            (px - 4, py - 4, px + 4, py + 4),
+                        ))
+                        break
+    return out
+
+
+def _segment_box_intersect_length(p1: tuple[float, float], p2: tuple[float, float],
+                                 box: tuple[float, float, float, float]) -> float:
+    """返回线段 p1->p2 与矩形 box 相交段的长度。"""
+    bx0, by0, bx1, by1 = box
+    x1, y1 = p1
+    x2, y2 = p2
+    dx = x2 - x1
+    dy = y2 - y1
+    p = [-dx, dx, -dy, dy]
+    q = [x1 - bx0, bx1 - x1, y1 - by0, by1 - y1]
+    u1, u2 = 0.0, 1.0
+    for i in range(4):
+        if p[i] == 0:
+            if q[i] < 0:
+                return 0.0
+        else:
+            t = q[i] / p[i]
+            if p[i] < 0:
+                u1 = max(u1, t)
+            else:
+                u2 = min(u2, t)
+    if u1 > u2:
+        return 0.0
+    return ((dx * (u2 - u1)) ** 2 + (dy * (u2 - u1)) ** 2) ** 0.5
+
+
+def check_line_collisions(spans: list[dict], svg: dict, k: float) -> list[Violation]:
+    """连线直接横穿文本（AI 流程图高频缺陷）。
+
+    判据：连线/箭头折线与文字内层核心包围盒相交，且相交线段长度 > 0.4 × 字号。
+    """
+    out = []
+    lines_to_check = []
+    for grp in ("arrows", "connectors"):
+        lines_to_check.extend(svg.get(grp, []))
+    if not lines_to_check or not spans:
+        return out
+
+    for s in spans:
+        w = s["x1"] - s["x0"]
+        h = s["y1"] - s["y0"]
+        if w <= 1.0 or h <= 1.0:
+            continue
+        pad_x = 0.12 * w
+        pad_y = 0.15 * h
+        inner = (s["x0"] + pad_x, s["y0"] + pad_y, s["x1"] - pad_x, s["y1"] - pad_y)
+        if inner[2] <= inner[0] or inner[3] <= inner[1]:
+            continue
+
+        min_cut = max(1.5, 0.4 * s.get("size", 10.0))
+        for line in lines_to_check:
+            pts = line.get("pts", [])
+            hit = False
+            for i in range(len(pts) - 1):
+                p1, p2 = pts[i], pts[i + 1]
+                cut_len = _segment_box_intersect_length(p1, p2, inner)
+                if cut_len >= min_cut:
+                    hit = True
+                    break
+            if hit:
+                out.append(Violation(
+                    "text_line_collision", "warn",
+                    f"连线横穿文字「{_clip(s['text'])}」",
+                    [s.get("eid", ""), line.get("eid", "")],
+                    (s["x0"], s["y0"], s["x1"], s["y1"]),
+                ))
+                break
+    return out
+
+
+def check_print_spec(spans: list[dict], k: float, min_font_pt: float = 6.0) -> list[Violation]:
+    """印刷规格体检（字号过小预检）。
+
+    按物理折算比例 k，检测成品文字是否低于期刊要求的 6.0pt。
+    """
+    out = []
+    min_h_mm = min_font_pt * PT2MM * 0.75
+    for s in spans:
+        sz_mm = s["size"] * k
+        if sz_mm < min_h_mm and len(s["text"].strip()) > 1:
+            pt = sz_mm / PT2MM
+            out.append(Violation(
+                "font_too_small", "warn",
+                f"字号过小 {pt:.1f}pt < {min_font_pt:.1f}pt「{_clip(s['text'])}」",
+                [s.get("eid", "")],
+                (s["x0"], s["y0"], s["x1"], s["y1"]),
+            ))
+    return out
+
+
 def check_offcenter(svg: dict, k: float, tol_mm: float = 1.2) -> list[Violation]:
     """text-anchor=middle 的文字，其 x 应当落在所在框的水平中心。
 
@@ -531,12 +669,14 @@ def check_offcenter(svg: dict, k: float, tol_mm: float = 1.2) -> list[Violation]
             continue
         off = t["x"] - (host["x"] + host["w"] / 2)
         if abs(off) * k > tol_mm:
-            out.append(Violation(
+            v = Violation(
                 "label_offcenter", "warn",
                 f"居中标签偏{'右' if off > 0 else '左'} {abs(off) * k:.1f}mm"
                 f"「{_clip(t['text'])}」",
                 [t["eid"], host["eid"]],
-                (host["x"], host["y"], host["x"] + host["w"], host["y"] + host["h"])))
+                (host["x"], host["y"], host["x"] + host["w"], host["y"] + host["h"]))
+            v.fix = {"op": "move", "id": t["eid"], "dx": round(-off, 3), "dy": 0.0}
+            out.append(v)
     return out
 
 
@@ -548,7 +688,7 @@ def _clip(s: str, n: int = 18) -> str:
 # --------------------------------------------------------------------------
 # 主流程
 # --------------------------------------------------------------------------
-def run(path: Path, width_mm: float | None = None) -> dict:
+def run(path: Path, width_mm: float | None = None, preflight: bool = False) -> dict:
     is_svg = path.suffix.lower() == ".svg"
     svg = parse_svg(path) if is_svg else None
 
@@ -580,8 +720,13 @@ def run(path: Path, width_mm: float | None = None) -> dict:
     viol += check_bounds(items, page_size, k)
     if svg:
         viol += check_dangling(svg, k)
+        viol += check_penetrating(svg, k)
         viol += check_offcenter(svg, k)
-        # 把人类可读的 eid 翻译成浏览器句柄，供拖动界面高亮定位
+        viol += check_line_collisions(spans, svg, k)
+    if preflight or (width_mm is not None):
+        viol += check_print_spec(spans, k)
+    if svg:
+        # 把人类可读的 eid 翻译成浏览器句柄，供拖动界面高亮定位与一键修复
         eid2ff: dict[str, str] = {}
         for group in ("texts", "rects", "arrows"):
             for el in svg[group]:
@@ -589,6 +734,8 @@ def run(path: Path, width_mm: float | None = None) -> dict:
                     eid2ff[el["eid"]] = el["ffid"]
         for v in viol:
             v.ffids = [eid2ff[e] for e in v.eids if e in eid2ff]
+            if v.fix and v.fix.get("id") in eid2ff:
+                v.fix["ffid"] = eid2ff[v.fix["id"]]
 
     return {
         "file": str(path),
@@ -623,10 +770,20 @@ def render(report: dict) -> str:
 
 
 def main(argv=None):
+    if sys.platform == "win32":
+        try:
+            if sys.stdout and hasattr(sys.stdout, "reconfigure"):
+                sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            if sys.stderr and hasattr(sys.stderr, "reconfigure"):
+                sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
     ap = argparse.ArgumentParser(prog="probe", description="layoutfix 几何体检")
     ap.add_argument("file")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--strict", action="store_true", help="有错误即退出码 7")
+    ap.add_argument("--preflight", action="store_true", help="印刷合规预检（字号门禁等）")
     ap.add_argument("--width-mm", type=float, default=None,
                     help="成品物理宽度(mm)，用于把用户单位换算成毫米")
     a = ap.parse_args(argv)
@@ -635,8 +792,14 @@ def main(argv=None):
     if not p.exists():
         print(f"文件不存在: {p}", file=sys.stderr)
         return 2
-    rep = run(p, a.width_mm)
-    print(json.dumps(rep, ensure_ascii=False, indent=2) if a.json else render(rep))
+    rep = run(p, a.width_mm, preflight=a.preflight)
+    out_text = json.dumps(rep, ensure_ascii=False, indent=2) if a.json else render(rep)
+    try:
+        print(out_text)
+    except UnicodeEncodeError:
+        safe = out_text.replace("✓", "[OK]").replace("✗", "[X]").replace("·", "*")
+        enc = sys.stdout.encoding or "ascii"
+        print(safe.encode(enc, errors="replace").decode(enc))
     return 7 if (a.strict and rep["counts"]["errors"]) else 0
 
 
