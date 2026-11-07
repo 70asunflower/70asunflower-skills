@@ -171,14 +171,29 @@
 
   #statusbar{
     grid-area:status; display:flex; align-items:center; gap:0;
-    background:var(--panel); border-top:1px solid var(--line);
+    background:var(--head); border-top:1px solid var(--line);
     font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:11.5px;
-    color:var(--mute); overflow:hidden;
+    color:var(--mute); overflow:hidden; user-select:none; z-index:10; height:28px;
   }
-  #statusbar span{padding:0 10px; border-right:1px solid var(--line)}
-  #statusbar b{color:var(--ink); font-weight:600}
+  .st-item{
+    display:inline-flex; align-items:center; gap:5px;
+    padding:0 12px; height:100%; border-right:1px solid var(--line);
+    white-space:nowrap;
+  }
+  .st-item .st-lbl{
+    color:var(--mute); font-size:11px;
+  }
+  .st-item b{
+    color:var(--ink); font-weight:600;
+  }
+  .st-tag{
+    font-size:10px; font-weight:600; padding:1px 5px; border-radius:3px;
+    background:var(--hover); color:var(--mute);
+  }
+  .st-item.hot b, .st-item.hot .st-tag{
+    color:var(--snap); background:color-mix(in srgb, var(--snap) 15%, transparent);
+  }
   #statusbar .grow{flex:1; border-right:0}
-  #st-snap.hot{color:var(--snap); font-weight:600}
 
   #side{
     grid-area:side;
@@ -553,12 +568,24 @@
 </div>
 
 <div id="statusbar">
-  <span>元素 <b id="st-id">—</b></span>
-  <span>dx <b id="st-dx">—</b> mm</span>
-  <span>dy <b id="st-dy">—</b> mm</span>
-  <span id="st-snap">吸附 —</span>
-  <span class="grow"></span>
-  <span id="st-pos">—</span>
+  <div class="st-item">
+    <span class="st-lbl">选中</span>
+    <b id="st-id">—</b>
+  </div>
+  <div class="st-item">
+    <span class="st-lbl">偏移</span>
+    <span>dx <b id="st-dx">—</b> mm</span>
+    <span>dy <b id="st-dy">—</b> mm</span>
+  </div>
+  <div class="st-item" id="st-snap-wrap">
+    <span class="st-lbl">对齐吸附</span>
+    <b id="st-snap">—</b>
+  </div>
+  <div class="grow"></div>
+  <div class="st-item" style="border-right:0;border-left:1px solid var(--line)">
+    <span class="st-lbl">光标</span>
+    <b id="st-pos">—</b>
+  </div>
 </div>
 
 <aside id="side">
