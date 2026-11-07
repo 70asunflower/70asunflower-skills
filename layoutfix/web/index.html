@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CiAgPHN0eWxlPgogICAgLmJnIHsgZmlsbDogIzE2MWEyMjsgfQogICAgLmJvdW5kIHsgc3Ryb2tlOiAjNjg3NTg4OyBzdHJva2UtZGFzaGFycmF5OiAyLjUgMi41OyBzdHJva2Utb3BhY2l0eTogMC42OyB9CiAgICAuYm94IHsgZmlsbDogIzFlMjkzYjsgc3Ryb2tlOiAjMzhiZGY4OyB9CiAgICAuZG90IHsgZmlsbDogIzM4YmRmODsgfQogICAgLnNuYXAgeyBzdHJva2U6ICNmODcxNzE7IGZpbGw6ICNmODcxNzE7IH0KICAgIEBtZWRpYSAocHJlZmVycy1jb2xvci1zY2hlbWU6IGxpZ2h0KSB7CiAgICAgIC5iZyB7IGZpbGw6ICNmZmZmZmY7IH0KICAgICAgLmJvdW5kIHsgc3Ryb2tlOiAjOTRhM2I4OyB9CiAgICAgIC5ib3ggeyBmaWxsOiAjZWZmNmZmOyBzdHJva2U6ICMyNTYzZWI7IH0KICAgICAgLmRvdCB7IGZpbGw6ICMyNTYzZWI7IH0KICAgICAgLnNuYXAgeyBzdHJva2U6ICNlZjQ0NDQ7IGZpbGw6ICNlZjQ0NDQ7IH0KICAgIH0KICA8L3N0eWxlPgogIDxyZWN0IHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgcng9IjciIGNsYXNzPSJiZyIvPgogIDxyZWN0IHg9IjMuNSIgeT0iMy41IiB3aWR0aD0iMjUiIGhlaWdodD0iMjUiIHJ4PSI1IiBmaWxsPSJub25lIiBjbGFzcz0iYm91bmQiIHN0cm9rZS13aWR0aD0iMS44Ii8+CiAgPHJlY3QgeD0iNyIgeT0iNyIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE4IiByeD0iMy41IiBjbGFzcz0iYm94IiBzdHJva2Utd2lkdGg9IjIuMiIvPgogIDxjaXJjbGUgY3g9IjciIGN5PSI3IiByPSIyLjIiIGNsYXNzPSJkb3QiLz4KICA8Y2lyY2xlIGN4PSIyNSIgY3k9IjciIHI9IjIuMiIgY2xhc3M9ImRvdCIvPgogIDxjaXJjbGUgY3g9IjciIGN5PSIyNSIgcj0iMi4yIiBjbGFzcz0iZG90Ii8+CiAgPGNpcmNsZSBjeD0iMjUiIGN5PSIyNSIgcj0iMi4yIiBjbGFzcz0ic25hcCIvPgogIDxwYXRoIGQ9Ik0xOSAxOUwyNSAyNU0yNSAyNVYyMC41TTI1IDI1SDIwLjUiIGNsYXNzPSJzbmFwIiBzdHJva2Utd2lkdGg9IjIuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPg==">
 <title>layoutfix</title>
 <style>
   :root{
@@ -494,19 +494,7 @@
 <body>
 
 <div id="topbar">
-  <div class="brand" title="layoutfix CAD Precision Layout Inspector">
-    <svg class="brand-logo" width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect x="2" y="2" width="20" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="2 2" stroke-opacity="0.4"/>
-      <rect x="5.5" y="5.5" width="13" height="13" rx="2.5" fill="var(--sel-light)" stroke="var(--sel)" stroke-width="2"/>
-      <circle cx="5.5" cy="5.5" r="1.75" fill="var(--sel)"/>
-      <circle cx="18.5" cy="5.5" r="1.75" fill="var(--sel)"/>
-      <circle cx="5.5" cy="18.5" r="1.75" fill="var(--sel)"/>
-      <circle cx="18.5" cy="18.5" r="1.75" fill="var(--snap)"/>
-      <path d="M14.5 14.5L18.5 18.5M18.5 18.5V15.5M18.5 18.5H15.5" stroke="var(--snap)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    <span class="brand-text">layoutfix</span>
-    <span class="tag">CAD</span>
-  </div>
+  <div class="brand">layoutfix <span class="tag">CAD</span></div>
   <div class="vsep"></div>
   <div class="grp">
     <button id="t-grid" class="on" title="显示网格 (G)">网格</button>
