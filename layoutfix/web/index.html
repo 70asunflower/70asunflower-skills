@@ -184,15 +184,63 @@
     grid-area:side;
     background:var(--panel); border-left:1px solid var(--line);
     display:flex; flex-direction:column;
-    height:100%; max-height:100vh; overflow:hidden;
+    height:100%; max-height:100%; overflow-y:auto; overflow-x:hidden;
+    min-height:0;
   }
   .sec{border-bottom:1px solid var(--line); display:flex; flex-direction:column; min-height:0;}
   #props{flex:none; overflow:visible; border-bottom:1px solid var(--line);}
-  #sec-viol{flex:1 1 auto; min-height:85px; max-height:36vh; display:flex; flex-direction:column; overflow:hidden;}
+
+  /* Tabbed Inspector Architecture */
+  #side-tabbar{
+    display:flex; background:var(--head); border-bottom:1px solid var(--line);
+    padding:0 6px; gap:2px; flex:none; user-select:none; height:34px; align-items:flex-end;
+  }
+  .side-tab{
+    flex:1; display:flex; align-items:center; justify-content:center; gap:5px;
+    padding:6px 4px; font-size:12px; font-weight:500; color:var(--mute);
+    border:none; border-bottom:2px solid transparent; background:transparent;
+    cursor:pointer; transition:all .15s ease; border-radius:0; height:100%;
+  }
+  .side-tab:hover{
+    color:var(--ink); background:var(--hover2);
+  }
+  .side-tab.active{
+    color:var(--sel); border-bottom-color:var(--sel); font-weight:600;
+    background:transparent;
+  }
+  .tab-badge{
+    font-size:10px; font-weight:600; padding:1px 5px; border-radius:10px;
+    background:var(--hover); color:var(--mute);
+    font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
+  }
+  .side-tab.active .tab-badge{
+    background:color-mix(in srgb, var(--sel) 15%, transparent); color:var(--sel);
+  }
+  .side-tab.has-err .tab-badge{
+    background:color-mix(in srgb, var(--err) 18%, transparent); color:var(--err);
+  }
+  .tab-pane{
+    flex:1 1 auto; display:flex; flex-direction:column; min-height:0; overflow:hidden;
+  }
+  .pane-bar{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:6px 12px; background:var(--panel); border-bottom:1px solid var(--rule);
+    flex:none; font-size:11.5px;
+  }
+  .pane-title{
+    color:var(--mute); font-weight:500;
+  }
+  .pane-title .cnt{
+    font-family:ui-monospace,monospace; color:var(--ink); font-weight:600; margin-left:4px;
+  }
+  .pane-sub{
+    font-size:11px; color:var(--mute); font-style:italic;
+  }
+  .pane-tools{
+    display:flex; gap:4px; align-items:center;
+  }
   #viol{overflow-y:auto; flex:1; max-height:none;}
-  #sec-hist{flex:0 1 auto; max-height:160px; display:flex; flex-direction:column; overflow:hidden;}
   #hist{overflow-y:auto; flex:1; max-height:none;}
-  #sec-layers{flex:1 1 auto; min-height:85px; max-height:26vh; display:flex; flex-direction:column; overflow:hidden;}
   #layers{overflow-y:auto; flex:1; max-height:none;}
   .sec > h2{
     margin:0; padding:9px 12px; font-size:12px; font-weight:600; letter-spacing:.02em;
@@ -557,31 +605,57 @@
       </div>
     </div>
   </div>
-  <div class="sec foldable" id="sec-viol">
-    <h2>违例 <span class="cnt" id="vcnt">0</span>
-      <button class="bdg e" id="f-err" title="只看错误（再点一次恢复全部）">E 0</button>
-      <button class="bdg w" id="f-warn" title="只看建议（再点一次恢复全部）">W 0</button>
-      <span class="tw">▾</span></h2>
+  <div id="side-tabbar">
+    <button class="side-tab active" data-tab="viol">
+      违例 <span class="tab-badge" id="tab-vcnt">0</span>
+    </button>
+    <button class="side-tab" data-tab="layers">
+      图层 <span class="tab-badge" id="tab-lcnt">0</span>
+    </button>
+    <button class="side-tab" data-tab="hist">
+      历史 <span class="tab-badge" id="tab-hcnt">0</span>
+    </button>
+  </div>
+
+  <div class="tab-pane" id="pane-viol">
+    <div class="pane-bar">
+      <span class="pane-title">违例问题 <span class="cnt" id="vcnt">0</span></span>
+      <div class="pane-tools">
+        <button class="bdg e" id="f-err" title="只看错误（再点一次恢复全部）">E 0</button>
+        <button class="bdg w" id="f-warn" title="只看建议（再点一次恢复全部）">W 0</button>
+      </div>
+    </div>
     <ul id="viol"></ul>
   </div>
-  <div class="sec foldable" id="sec-hist">
-    <h2>历史 <span class="cnt" id="hcnt">0</span>
-      <span class="tw">▾</span></h2>
-    <div id="hist"></div>
-  </div>
-  <div class="sec foldable" id="sec-layers">
-    <h2>图层 <span class="cnt" id="lcnt">0</span>
-      <button class="bdg" id="l-group" title="组合选中元素 (Ctrl+G)">组</button>
-      <button class="bdg" id="l-ungroup" title="解组主元素 (Ctrl+U)">解</button>
-      <span class="tw">▾</span></h2>
+
+  <div class="tab-pane" id="pane-layers" style="display:none">
+    <div class="pane-bar">
+      <span class="pane-title">图层列表 <span class="cnt" id="lcnt">0</span></span>
+      <div class="pane-tools">
+        <button class="bdg" id="l-group" title="组合选中元素 (Ctrl+G)">组</button>
+        <button class="bdg" id="l-ungroup" title="解组主元素 (Ctrl+U)">解</button>
+      </div>
+    </div>
     <div id="layers"></div>
   </div>
-  <div class="hint">
-    拖动移动 · 靠近边缘/中心/网格自动吸附 · 框选/Ctrl 加选/整体拖 · 连线端点搭在框上会跟随<br>
-    中键或按住<kbd>空格</kbd>拖 = 平移画布 · <kbd>Ctrl</kbd>+滚轮 以光标为中心缩放<br>
-    <kbd>←↑↓→</kbd> 微调 · <kbd>Shift</kbd> 更细 · <kbd>[</kbd><kbd>]</kbd> 字号 · <kbd>Esc</kbd> 取消选中<br>
-    <kbd>Ctrl</kbd>+<kbd>D</kbd> 再制 · <kbd>Ctrl</kbd>+<kbd>G</kbd> 组合 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 解组 · <kbd>Alt</kbd> 查净距<br>
-    <kbd>G</kbd> 网格 · <kbd>S</kbd> 吸附 · <kbd>T</kbd> 主题 · <kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> 缩放 · 双击参考线删除
+
+  <div class="tab-pane" id="pane-hist" style="display:none">
+    <div class="pane-bar">
+      <span class="pane-title">操作历史 <span class="cnt" id="hcnt">0</span></span>
+      <span class="pane-sub">点行直接回退</span>
+    </div>
+    <div id="hist"></div>
+  </div>
+
+  <div class="sec foldable collapsed" id="sec-hints" style="flex:none;margin-top:auto">
+    <h2 style="font-size:11.5px;padding:6px 12px;cursor:pointer"><span>⌨ 快捷键与技巧</span><span class="tw" id="hint-tw">▸</span></h2>
+    <div class="hint-body" id="hint-body" style="padding:8px 12px;font-size:11px;line-height:1.6;color:var(--mute);background:var(--head);display:none">
+      拖动移动 · 靠近边缘/中心/网格自动吸附 · 框选/Ctrl 加选/整体拖 · 连线端点搭在框上会跟随<br>
+      中键或按住<kbd>空格</kbd>拖 = 平移画布 · <kbd>Ctrl</kbd>+滚轮 以光标为中心缩放<br>
+      <kbd>←↑↓→</kbd> 微调 · <kbd>Shift</kbd> 更细 · <kbd>[</kbd><kbd>]</kbd> 字号 · <kbd>Esc</kbd> 取消选中<br>
+      <kbd>Ctrl</kbd>+<kbd>D</kbd> 再制 · <kbd>Ctrl</kbd>+<kbd>G</kbd> 组合 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 解组 · <kbd>Alt</kbd> 查净距<br>
+      <kbd>G</kbd> 网格 · <kbd>S</kbd> 吸附 · <kbd>T</kbd> 主题 · <kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> 缩放 · 双击参考线删除
+    </div>
   </div>
 </aside>
 
@@ -1736,7 +1810,11 @@ window.addEventListener('keydown', async e=>{
   nudge.t = setTimeout(function(){ cancelNudge(true); }, 280);
 });
 
-window.addEventListener('resize', function(){ applyZoom(); setTitle(); });
+window.addEventListener('resize', function(){
+  if(!userZoomed) setZoom(fitZoom());
+  else applyZoom();
+  setTitle();
+});
 
 /* ---------- 键控微调：连续按键合并成一次落盘 ---------- */
 let nudge = null;   // {items:[{el,snap}], dx, dy, t}
@@ -1985,9 +2063,13 @@ function renderViolations(){
   ul.innerHTML = '';
   const all = state.violations || [];
   document.getElementById('vcnt').textContent = all.length;
+  const tv = document.getElementById('tab-vcnt');
+  if(tv) tv.textContent = all.length;
   // 分级计数挂在徽标上，点徽标即过滤——比把数字塞进标题更有用
   const nErr = all.filter(v=>v.severity === 'error').length;
   const nWarn = all.length - nErr;
+  const tabViol = document.querySelector('.side-tab[data-tab="viol"]');
+  if(tabViol) tabViol.classList.toggle('has-err', nErr > 0);
   document.getElementById('f-err').textContent = 'E ' + nErr;
   document.getElementById('f-warn').textContent = 'W ' + nWarn;
   const shown = violFilter === 'all' ? all
@@ -2429,6 +2511,8 @@ function renderHist(){
   box.innerHTML = '';
   const ops = state.ops.slice().reverse();          // 最新在最上
   document.getElementById('hcnt').textContent = state.ops.length;
+  const th = document.getElementById('tab-hcnt');
+  if(th) th.textContent = state.ops.length;
   if(!ops.length){
     box.innerHTML = '<div class="empty" style="padding:10px 12px;color:var(--mute)">还没有改动。</div>';
     return;
@@ -2462,6 +2546,8 @@ function renderLayers(){
   const tree = state.tree || [];
   const cnt = function(t){ return t.reduce((s,n)=> s + 1 + countNodes(n.kids || []), 0); };
   document.getElementById('lcnt').textContent = cnt(tree);
+  const tl = document.getElementById('tab-lcnt');
+  if(tl) tl.textContent = cnt(tree);
   const build = function(nodes, depth, parent){
     nodes.forEach(function(n){
       const row = document.createElement('div');
@@ -2803,6 +2889,46 @@ refresh().then(function(){
     setZoom(fitZoom());
   }
 });
+
+// ===== SIDEBAR TABS CONTROLLER =====
+function initTabs(){
+  const tabs = document.querySelectorAll('.side-tab');
+  const panes = {
+    viol: document.getElementById('pane-viol'),
+    layers: document.getElementById('pane-layers'),
+    hist: document.getElementById('pane-hist')
+  };
+  tabs.forEach(function(t){
+    t.onclick = function(){
+      const target = t.dataset.tab;
+      tabs.forEach(function(x){ x.classList.toggle('active', x === t); });
+      Object.keys(panes).forEach(function(k){
+        if(panes[k]){
+          panes[k].style.display = (k === target) ? 'flex' : 'none';
+        }
+      });
+      try{ localStorage.setItem('layoutfix.activeTab', target); }catch(_){}
+    };
+  });
+  let savedTab = 'viol';
+  try{ savedTab = localStorage.getItem('layoutfix.activeTab') || 'viol'; }catch(_){}
+  const defaultTab = document.querySelector('.side-tab[data-tab="' + savedTab + '"]') || tabs[0];
+  if(defaultTab) defaultTab.click();
+
+  const hintH2 = document.querySelector('#sec-hints > h2');
+  if(hintH2){
+    hintH2.onclick = function(){
+      const body = document.getElementById('hint-body');
+      const tw = document.getElementById('hint-tw');
+      const isVisible = body && body.style.display !== 'none';
+      if(body) body.style.display = isVisible ? 'none' : 'block';
+      if(tw) tw.textContent = isVisible ? '▸' : '▾';
+    };
+  }
+}
+window.addEventListener('DOMContentLoaded', initTabs);
+initTabs();
+
 </script>
 </body>
 </html>
