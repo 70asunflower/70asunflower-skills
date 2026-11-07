@@ -420,9 +420,16 @@
   text-rendering: optimizeLegibility;
 
   .brand{
-    display:flex; align-items:center; gap:6px; padding:0 4px;
+    display:flex; align-items:center; gap:7px; padding:0 4px;
     font-weight:700; font-size:13px; letter-spacing:-0.01em; color:var(--ink);
     user-select:none;
+  }
+  .brand-logo{
+    display:block; flex:none;
+    filter:drop-shadow(0 1px 2px rgba(37,99,235,0.18));
+  }
+  .brand-text{
+    font-weight:700; font-size:13.5px; letter-spacing:-0.02em; color:var(--ink);
   }
   .brand .tag{
     font-size:10px; font-weight:600; padding:1px 5px; border-radius:3px;
@@ -472,7 +479,19 @@
 <body>
 
 <div id="topbar">
-  <div class="brand">layoutfix <span class="tag">CAD</span></div>
+  <div class="brand" title="layoutfix CAD Precision Layout Inspector">
+    <svg class="brand-logo" width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect x="2" y="2" width="20" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="2 2" stroke-opacity="0.4"/>
+      <rect x="5.5" y="5.5" width="13" height="13" rx="2.5" fill="var(--sel-light)" stroke="var(--sel)" stroke-width="2"/>
+      <circle cx="5.5" cy="5.5" r="1.75" fill="var(--sel)"/>
+      <circle cx="18.5" cy="5.5" r="1.75" fill="var(--sel)"/>
+      <circle cx="5.5" cy="18.5" r="1.75" fill="var(--sel)"/>
+      <circle cx="18.5" cy="18.5" r="1.75" fill="var(--snap)"/>
+      <path d="M14.5 14.5L18.5 18.5M18.5 18.5V15.5M18.5 18.5H15.5" stroke="var(--snap)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span class="brand-text">layoutfix</span>
+    <span class="tag">CAD</span>
+  </div>
   <div class="vsep"></div>
   <div class="grp">
     <button id="t-grid" class="on" title="显示网格 (G)">网格</button>
@@ -649,7 +668,7 @@
 
   <div class="sec foldable collapsed" id="sec-hints" style="flex:none;margin-top:auto">
     <h2 style="font-size:11.5px;padding:6px 12px;cursor:pointer"><span>⌨ 快捷键与技巧</span><span class="tw" id="hint-tw">▸</span></h2>
-    <div class="hint-body" id="hint-body" style="padding:8px 12px;font-size:11px;line-height:1.6;color:var(--mute);background:var(--head);display:none">
+    <div class="hint-body" id="hint-body" style="padding:8px 12px;font-size:11px;line-height:1.6;color:var(--mute);background:var(--head);border-top:1px solid var(--rule)">
       拖动移动 · 靠近边缘/中心/网格自动吸附 · 框选/Ctrl 加选/整体拖 · 连线端点搭在框上会跟随<br>
       中键或按住<kbd>空格</kbd>拖 = 平移画布 · <kbd>Ctrl</kbd>+滚轮 以光标为中心缩放<br>
       <kbd>←↑↓→</kbd> 微调 · <kbd>Shift</kbd> 更细 · <kbd>[</kbd><kbd>]</kbd> 字号 · <kbd>Esc</kbd> 取消选中<br>
@@ -2915,15 +2934,26 @@ function initTabs(){
   const defaultTab = document.querySelector('.side-tab[data-tab="' + savedTab + '"]') || tabs[0];
   if(defaultTab) defaultTab.click();
 
-  const hintH2 = document.querySelector('#sec-hints > h2');
-  if(hintH2){
-    hintH2.onclick = function(){
-      const body = document.getElementById('hint-body');
-      const tw = document.getElementById('hint-tw');
-      const isVisible = body && body.style.display !== 'none';
-      if(body) body.style.display = isVisible ? 'none' : 'block';
-      if(tw) tw.textContent = isVisible ? '▸' : '▾';
-    };
+  const secHints = document.getElementById('sec-hints');
+  if(secHints){
+    const hintH2 = secHints.querySelector('h2');
+    const tw = document.getElementById('hint-tw');
+    if(hintH2){
+      hintH2.onclick = function(e){
+        e.stopPropagation();
+        secHints.classList.toggle('collapsed');
+        const isCollapsed = secHints.classList.contains('collapsed');
+        if(tw) tw.textContent = isCollapsed ? '▸' : '▾';
+        try{ localStorage.setItem('layoutfix.hints.collapsed', isCollapsed ? '1' : '0'); }catch(_){}
+      };
+    }
+    try{
+      const savedCollapse = localStorage.getItem('layoutfix.hints.collapsed');
+      if(savedCollapse === '0'){
+        secHints.classList.remove('collapsed');
+        if(tw) tw.textContent = '▾';
+      }
+    }catch(_){}
   }
 }
 window.addEventListener('DOMContentLoaded', initTabs);
