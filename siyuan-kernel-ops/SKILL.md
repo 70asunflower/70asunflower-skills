@@ -1,9 +1,8 @@
 ---
 name: siyuan-kernel-ops
 description: "Safely search, read, create, edit, move, and batch-process a local SiYuan knowledge base from an AI agent runtime through SiYuan's Kernel HTTP API. Use when the user mentions SiYuan/思源笔记, notebooks, documents, blocks, backlinks, attributes, SQL/full-text search, daily notes, or asks the agent to organize or write back knowledge. Prefer block-level, idempotent edits; protect block IDs, references, assets, and user data. Triggers: 思源 API, 读笔记库, 批量改笔记, 思源端口, 思源内核, 上传附件到思源."
-compatibility: Any AI agent runtime (WorkBuddy, ZCode, Claude Code, …) on Windows with Python 3 and local access to a running SiYuan desktop/kernel. Config lookup: SIYUAN_URL + SIYUAN_TOKEN → SIYUAN_CONF → D:\MyData\Warehouse\siyuan-backup\conf\conf.json → %USERPROFILE%\SiYuan\conf\conf.json → sibling D:\MyData\*\conf\conf.json. scripts/sy.py probes every token it finds against a data endpoint, so a stale config cannot masquerade as the live workspace.
 metadata:
-  version: "3.4.1"
+  version: "3.4.2"
   target: "Agent runtimes + SiYuan"
 ---
 
@@ -153,6 +152,7 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 | Doc won't drain to zero children while rebuilding | Q13 |
 | Your edits and the user's newer manual edits race | Q20 |
 | Freshly created doc "not found" by title search | Q21 |
+| Parent page "gains" linked docs' content after a whole-doc rewrite | Q22 |
 
 **Q1 · `updateBlock(rootId, markdown)` MERGES, it does not replace.** Old children survive alongside the new ones — re-export looks unchanged, `getChildBlocks` shows both. Fix A: delete every child ID first, then `updateBlock(rootId, markdown)`. Fix B (nuclear, changes the doc ID): `removeDocByID` + `createDocWithMd`. Stale blocks are the ones whose `updated="<ts>"` equals the doc's original creation timestamp.
 
@@ -205,6 +205,8 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 **Q20 · The user may be editing the same doc while you operate on it — and their edits include deletions.** A manual edit that lands between your `exportMdContent` baseline and the delete+rebuild gets overwritten, and the user's client can then sync its newer tree back — end state can mix both. Export the baseline immediately before surgery, not at session start; afterwards verify a fresh export for BOTH your marker strings and the user's content markers (their newest note, their added sections). Content that exists in your local copy but not in SiYuan is not automatically "lost" — the user may have deleted it on purpose; never "restore" it without asking. `verify_markers` in `scripts/siyuan_surgery.py` implements the dual-marker check.
 
 **Q21 · After `createDocWithMd` the SQL index lags — anchor verification on the returned doc id.** Right after creating, a `/api/query/sql` lookup by hpath/content can return 0 rows for a while (index rebuild), which reads as "doc not found" and tempts a re-create. The returned doc id is immediately usable: `getHPathByID` and `exportMdContent` work by id right away. Anchor every delivery on that id; never treat a title/hpath search miss as a failed create, and never auto-retry a create because of it (Operating contract 6). Keep delivery scripts stepwise — a verify step that exits non-zero silently skips a reloadUI bundled later in the same run; call reload as its own step. (Missed both ways in real deliveries; the create itself had always succeeded.)
+
+**Q22 · `exportMdContent` expands doc-links into footnotes — a doc that links to other docs is NOT fully contained in its export, and Fix A on such an export flattens the linked docs INTO it.** A parent page whose nav links to 14 child documents exported as: the parent's own ~45 blocks + every linked child's FULL content appended as `[^N]: ` defs (124 KB export vs 45 stored blocks). Whole-doc Fix A with that export flattened all children INTO the parent as inline/unparsed blocks (45 → 1023 blocks, live incident), and the same round-trip broke child docs whose own exports embedded sibling copies. The defs are an export artifact, NOT stored parent content: after cleanup, re-export regenerates them from the links, so export-based checks "see" them forever. Rules: (1) judge what belongs to a page by `getChildBlocks` (stored layer), never by the export; (2) when rewriting a doc whose export carries footnote defs, strip everything from the first `[^N]: ` def line before writing — the linked targets are separate docs and stay intact; (3) after any whole-doc write, run `structure_report()` (surgery script): content-marker and heading-count assertions PASS on an unparsed dump, block-histogram and leak checks do not. (All three were missed in one real incident; the final repair also had to unpack the footnote defs into ordered sections to restore readability.)
 
 ## 9. Authoring workflow (primary use case)
 

@@ -33,7 +33,7 @@
 
   <!-- 5. 居中偏心测试（Box D 中心在 x=230，文字在 x=180，支持一键居中） -->
   <rect id="box-d" x="100" y="320" width="260" height="120" rx="6" fill="#fef8e7" stroke="#d97706" stroke-width="1.5" />
-  <text id="lbl-offcenter" x="180" y="385" font-size="14" text-anchor="middle" fill="#b45309">模块 D 偏心标签（待一键居中）</text>
+  <text id="lbl-offcenter" x="230" y="385" font-size="14" text-anchor="middle" fill="#b45309">模块 D 偏心标签（待一键居中）</text>
 
   <!-- Box E: 文字被后画形状覆盖测试 -->
   <rect id="box-e" x="440" y="320" width="260" height="120" rx="6" fill="#fef8e7" stroke="#d97706" stroke-width="1.5" />

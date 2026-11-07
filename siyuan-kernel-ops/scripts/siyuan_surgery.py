@@ -129,3 +129,20 @@ def verify_markers(base, token, doc_id, mine, theirs=None):
         "note_count": t.count("> [!NOTE]"),
         "chars": len(t),
     }
+
+
+def structure_report(base, token, doc_id):
+    """Q22: structure-level check after a whole-doc write. Content-marker and
+    heading-count assertions can PASS on a broken doc (unparsed raw-markdown
+    p blocks contain the same `## ` lines), so also assert the block-type
+    histogram and that no `p` block starts with raw markdown (table rule /
+    heading / fence). Returns dict: total, types, leaks, leak_samples."""
+    import re
+    from collections import Counter
+    from sy import call
+    kids = call(base, token, "/api/block/getChildBlocks", {"id": doc_id})
+    hist = Counter(b["type"] for b in kids)
+    leak = [b for b in kids if b.get("type") == "p"
+            and re.search(r"(?m)^(?:\| ?-{3,}|#{1,3} |```)", (b.get("markdown") or ""))]
+    return {"total": len(kids), "types": dict(hist), "leaks": len(leak),
+            "leak_samples": [(b["id"], (b.get("markdown") or "")[:40]) for b in leak[:3]]}

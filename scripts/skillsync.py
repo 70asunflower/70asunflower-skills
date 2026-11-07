@@ -42,7 +42,7 @@ DEFAULT_AGENTS = {
     "codex": HOME / ".codex" / "skills",
     "zcode": HOME / ".zcode" / "skills",
     "gemini": HOME / ".gemini" / "config" / "skills",
-    "antigravity": HOME / ".gemini" / "antigravity" / "skills",
+    "antigravity": HOME / ".gemini" / "config" / "skills.json",
     "dsh": HOME / ".dsh" / "skills",
 }
 
@@ -216,6 +216,25 @@ def collect(cfg):
         items = {}
         if not base.exists():
             result[agent] = {"__absent__": True, "base": str(base), "skills": items}
+            continue
+        # 支持声明式挂载文件 (如 Antigravity ~/.gemini/config/skills.json)
+        if base.is_file() and base.suffix == ".json":
+            try:
+                data = json.loads(base.read_text(encoding="utf-8"))
+                mounted_roots = [Path(e["path"]).resolve() for e in data.get("entries", []) if "path" in e]
+                for r in cfg.get("roots") or [cfg["hub"]]:
+                    r_resolved = Path(r).resolve()
+                    if any(same_path(r_resolved, mr) for mr in mounted_roots):
+                        for ch in sorted(r.iterdir(), key=lambda p: p.name.lower()):
+                            if ch.is_dir() and not ch.name.startswith(".") and ch.name not in SKIP_DIRS and (ch / "SKILL.md").exists():
+                                items[ch.name] = {
+                                    "kind": "link",
+                                    "target": str(ch),
+                                    "target_path": ch
+                                }
+            except Exception:
+                pass
+            result[agent] = {"__absent__": False, "base": str(base), "skills": items}
             continue
         try:
             children = sorted(base.iterdir(), key=lambda p: p.name.lower())
@@ -479,6 +498,8 @@ def cmd_doctor(cfg, args):
             for a2, base in cfg["agents"].items():
                 if a2 == a:
                     continue
+                if Path(base).is_file():
+                    continue
                 if same_path(tgt, Path(base) / name):
                     inner = col[a2]["skills"].get(name)
                     kind = "也指向别处" if inner and inner["kind"] == "link" else "是真实目录"
@@ -492,6 +513,22 @@ def cmd_doctor(cfg, args):
                         print(f"[链式] {a}/{name} → {a2}/{name}（{kind}），应全部指向主库")
                         issues += 1
                     break
+
+    # 2.5 查声明式配置覆盖
+    for a in agents:
+        base = Path(cfg["agents"][a])
+        if base.is_file() and base.suffix == ".json":
+            try:
+                data = json.loads(base.read_text(encoding="utf-8"))
+                mounted = [Path(e["path"]).resolve() for e in data.get("entries", []) if "path" in e]
+                needed = [Path(r).resolve() for r in (cfg.get("roots") or [cfg["hub"]])]   
+                for r in needed:
+                    if not any(same_path(r, m) for m in mounted):
+                        print(f"[未挂载] {a} 未在 {base.name} 中挂载: {r}")
+                        issues += 1
+            except Exception as e:
+                print(f"[配置错误] {a} ({base}): {e}")
+                issues += 1
 
     # 3 主库自身含链接
     for name, it in hub.items():
@@ -782,6 +819,29 @@ def cmd_link(cfg, args):
     missing_dirs = []
     exclude = cfg.get("exclude") or {}
     for a, base in cfg["agents"].items():
+        base = Path(base)
+        if base.is_file() and base.suffix == ".json":
+            try:
+                data = json.loads(base.read_text(encoding="utf-8"))
+                entries = data.get("entries", [])
+                mounted = [Path(e["path"]).resolve() for e in entries if "path" in e]
+                needed = [Path(r).resolve() for r in (cfg.get("roots") or [cfg["hub"]])]
+                missing = [r for r in needed if not any(same_path(r, m) for m in mounted)]
+                if missing:
+                    if apply:
+                        for mr in missing:
+                            entry = {"path": str(mr).replace("\\", "/")}
+                            if same_path(mr, cfg["hub"]):
+                                entry["exclude"] = ["scripts"]
+                            entries.append(entry)
+                        data["entries"] = entries
+                        base.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+                        print(f"  [ok config] {a} 挂载新根目录: {missing}")
+                    else:
+                        print(f"  [need-mount] {a} 需挂载: {missing}")
+            except Exception as e:
+                print(f"[warn] {a} 配置更新失败: {e}")
+            continue
         if not base.exists():
             # 注册了 agent ≠ 已接入：目录不存在就静默跳过，zcode 因此漏接过。
             # 只有 --ensure --apply 才会顺手建目录（保持 dry-run 不落盘的约定）。
@@ -922,6 +982,7 @@ DEFAULT_RULE_TARGETS = {
     "codex": HOME / ".codex" / "AGENTS.md",
     "zcode": HOME / ".zcode" / "AGENTS.md",
     "gemini": HOME / ".gemini" / "GEMINI.md",
+    "antigravity": HOME / ".gemini" / "GEMINI.md",
     "dsh": HOME / ".dsh" / "AGENTS.md",
     # WorkBuddy 的记忆文件在 user-<id>-personal/ 下，id 每台机器不同，用通配展开
     "workbuddy": HOME / ".workbuddy" / "user-*-personal" / "MEMORY.md",

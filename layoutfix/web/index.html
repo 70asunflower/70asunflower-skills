@@ -78,6 +78,9 @@
   .num-wrap .num{
     width:100%; padding-right:22px !important; text-align:right;
   }
+  .prop-pair .num-wrap .num{
+    padding-left:20px !important;
+  }
   .num-wrap .u{
     position:absolute; right:6px; top:50%; transform:translateY(-50%);
     font-size:11px; color:var(--mute); pointer-events:none; user-select:none;
@@ -181,13 +184,16 @@
     grid-area:side;
     background:var(--panel); border-left:1px solid var(--line);
     display:flex; flex-direction:column;
-    overflow-y:auto; overflow-x:hidden;
+    height:100%; max-height:100vh; overflow:hidden;
   }
-  .sec{border-bottom:1px solid var(--line); display:flex; flex-direction:column;
-       flex-shrink:0;}
-  #props{flex:none; overflow:visible;}
-  #layers{overflow:auto; max-height:28vh}
-  #hist{overflow:auto; max-height:22vh}
+  .sec{border-bottom:1px solid var(--line); display:flex; flex-direction:column; min-height:0;}
+  #props{flex:none; overflow:visible; border-bottom:1px solid var(--line);}
+  #sec-viol{flex:1 1 auto; min-height:85px; max-height:36vh; display:flex; flex-direction:column; overflow:hidden;}
+  #viol{overflow-y:auto; flex:1; max-height:none;}
+  #sec-hist{flex:0 1 auto; max-height:160px; display:flex; flex-direction:column; overflow:hidden;}
+  #hist{overflow-y:auto; flex:1; max-height:none;}
+  #sec-layers{flex:1 1 auto; min-height:85px; max-height:26vh; display:flex; flex-direction:column; overflow:hidden;}
+  #layers{overflow-y:auto; flex:1; max-height:none;}
   .sec > h2{
     margin:0; padding:9px 12px; font-size:12px; font-weight:600; letter-spacing:.02em;
     color:var(--mute); background:var(--head); border-bottom:1px solid var(--line);
@@ -359,11 +365,67 @@
   .lrow .nm.sel{color:var(--sel); font-weight:600}
   #t-shutdown{color:var(--mute)}
   #t-shutdown:hover{color:var(--err); border-color:var(--err)}
+
+  /* ===== UNSLOP DESIGN SYSTEM: PRECISION CAD INSTRUMENT ===== */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+
+  .brand{
+    display:flex; align-items:center; gap:6px; padding:0 4px;
+    font-weight:700; font-size:13px; letter-spacing:-0.01em; color:var(--ink);
+    user-select:none;
+  }
+  .brand .tag{
+    font-size:10px; font-weight:600; padding:1px 5px; border-radius:3px;
+    background:var(--hover); color:var(--mute);
+    font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
+  }
+
+  .prop-lbl{
+    width:32px; flex:none; font-size:11.5px; color:var(--mute); font-weight:500;
+  }
+  .prop-pair{
+    display:flex; align-items:flex-start; gap:8px; padding:5px 12px;
+  }
+  .prop-pair-body{
+    display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;
+  }
+  .pair-inputs{
+    display:flex; gap:6px; min-width:0;
+  }
+  .prop-single{
+    display:flex; align-items:center; gap:8px; padding:5px 12px;
+  }
+  .axis-tag{
+    position:absolute; left:7px; top:50%; transform:translateY(-50%);
+    font-size:10.5px; font-weight:600; color:var(--mute); pointer-events:none;
+    font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; user-select:none;
+  }
+  .seg-btn-grp{
+    display:flex; flex:1; background:var(--hover); border:1px solid var(--line);
+    border-radius:5px; padding:2px; gap:2px; min-width:0;
+  }
+  .seg-btn-grp button.mini{
+    flex:1; text-align:center; padding:3px 2px; font-size:11px; font-weight:500;
+    border:none; background:transparent; border-radius:3px; color:var(--ink);
+    cursor:pointer; transition:all .12s ease; white-space:nowrap;
+  }
+  .seg-btn-grp button.mini:hover{
+    background:var(--panel); color:var(--ink);
+  }
+  .seg-btn-grp button.mini.on{
+    background:var(--panel); color:var(--sel); font-weight:600;
+    box-shadow:var(--shadow-sm);
+  }
+
 </style>
 </head>
 <body>
 
 <div id="topbar">
+  <div class="brand">layoutfix <span class="tag">CAD</span></div>
+  <div class="vsep"></div>
   <div class="grp">
     <button id="t-grid" class="on" title="显示网格 (G)">网格</button>
     <span class="lbl">步距</span>
@@ -436,71 +498,63 @@
   <div class="sec" id="props" style="display:none">
     <h2>属性 <span class="cnt" id="p-id">—</span>
       <span class="hintid" id="p-hint"></span></h2>
-    <div class="rows" id="rows-text">
-      <label>字号 <span class="lbl-u">(pt)</span></label>
+    <div class="prop-pair" id="rows-xy">
+      <span class="prop-lbl">位置</span>
+      <div class="prop-pair-body">
+        <div class="pair-inputs">
+          <div class="num-wrap"><span class="axis-tag">X</span><input id="p-x" class="num" type="number" step="1"><span class="u">px</span></div>
+          <div class="num-wrap"><span class="axis-tag">Y</span><input id="p-y" class="num" type="number" step="1"><span class="u">px</span></div>
+        </div>
+        <div class="mm-hint" id="p-xy-mm"></div>
+      </div>
+    </div>
+    <div class="prop-pair" id="rows-box">
+      <span class="prop-lbl">尺寸</span>
+      <div class="prop-pair-body">
+        <div class="pair-inputs">
+          <div class="num-wrap"><span class="axis-tag">W</span><input id="p-w" class="num" type="number" step="1" placeholder="宽"><span class="u">px</span></div>
+          <div class="num-wrap"><span class="axis-tag">H</span><input id="p-h" class="num" type="number" step="1" placeholder="高"><span class="u">px</span></div>
+        </div>
+        <div class="mm-hint" id="p-box-mm"></div>
+      </div>
+    </div>
+    <div class="prop-single" id="rows-text">
+      <span class="prop-lbl">字号</span>
       <div class="num-wrap">
         <input id="p-fs" class="num" type="number" step="0.5">
         <span class="u">pt</span>
       </div>
     </div>
-    <div class="rows" id="rows-xy">
-      <label>X·Y <span class="lbl-u">(px)</span></label>
-      <div style="display:flex;flex-direction:column;gap:3px;min-width:0">
-        <div style="display:flex;gap:4px">
-          <div class="num-wrap">
-            <input id="p-x" class="num" type="number" step="1">
-            <span class="u">px</span>
-          </div>
-          <div class="num-wrap">
-            <input id="p-y" class="num" type="number" step="1">
-            <span class="u">px</span>
-          </div>
-        </div>
-        <div class="mm-hint" id="p-xy-mm"></div>
-      </div>
-    </div>
-    <div class="rows" id="rows-rot">
-      <label>旋转 <span class="lbl-u">(°)</span></label>
+    <div class="prop-single" id="rows-rot">
+      <span class="prop-lbl">旋转</span>
       <div class="num-wrap">
-        <input id="p-rot" class="num" type="number" step="15">
+        <input id="p-rot" class="num" type="number" step="15" placeholder="0">
         <span class="u">°</span>
       </div>
     </div>
-    <div class="rows" id="rows-content" style="grid-template-columns:1fr">
+    <div class="rows" id="rows-content" style="grid-template-columns:1fr;padding:4px 12px 6px">
       <textarea id="p-text" rows="2" spellcheck="false"
                 placeholder="文字内容；回车分行（自动转 tspan 多行），Ctrl+Enter 保存"></textarea>
     </div>
-    <div class="rows" id="rows-box">
-      <label>宽·高 <span class="lbl-u">(px)</span></label>
-      <div style="display:flex;flex-direction:column;gap:3px;min-width:0">
-        <div style="display:flex;gap:4px">
-          <div class="num-wrap">
-            <input id="p-w" class="num" type="number" step="1" placeholder="宽">
-            <span class="u">px</span>
-          </div>
-          <div class="num-wrap">
-            <input id="p-h" class="num" type="number" step="1" placeholder="高">
-            <span class="u">px</span>
-          </div>
-        </div>
-        <div class="mm-hint" id="p-box-mm"></div>
-      </div>
-    </div>
-    <div class="btnrow" id="row-nosize" style="display:none">
+    <div class="btnrow" id="row-nosize" style="display:none;padding:4px 12px">
       <span class="lbl" id="nosize-lbl">该元素没有宽高属性，只能调图层</span>
     </div>
-    <div class="btnrow" id="row-text">
-      <span class="lbl">对齐</span>
-      <button class="mini" data-anchor="start" title="左对齐">左</button>
-      <button class="mini" data-anchor="middle" title="水平居中">中</button>
-      <button class="mini" data-anchor="end" title="右对齐">右</button>
+    <div class="btnrow" id="row-text" style="padding:4px 12px 6px">
+      <span class="prop-lbl">对齐</span>
+      <div class="seg-btn-grp">
+        <button class="mini" data-anchor="start" title="左对齐">⇤ 左</button>
+        <button class="mini" data-anchor="middle" title="水平居中">↔ 中</button>
+        <button class="mini" data-anchor="end" title="右对齐">⇥ 右</button>
+      </div>
     </div>
-    <div class="btnrow" id="row-order">
-      <span class="lbl">图层</span>
-      <button class="mini" data-order="front" title="置于最上层">置顶</button>
-      <button class="mini" data-order="forward" title="上移一层">上移</button>
-      <button class="mini" data-order="backward" title="下移一层">下移</button>
-      <button class="mini" data-order="back" title="置于最下层">置底</button>
+    <div class="btnrow" id="row-order" style="padding:4px 12px 8px">
+      <span class="prop-lbl">图层</span>
+      <div class="seg-btn-grp">
+        <button class="mini" data-order="front" title="置于最上层">⤒ 置顶</button>
+        <button class="mini" data-order="forward" title="上移一层">↑ 上移</button>
+        <button class="mini" data-order="backward" title="下移一层">↓ 下移</button>
+        <button class="mini" data-order="back" title="置于最下层">⤓ 置底</button>
+      </div>
     </div>
   </div>
   <div class="sec foldable" id="sec-viol">
