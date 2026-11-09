@@ -3,7 +3,7 @@
 > 把做过的事、踩过的坑、验证过的流程，写成 agent 能直接调用的技能。
 > 一份内容，五个 agent 共用——不复制，不漂移。
 
-![skills](https://img.shields.io/badge/skills-29-7cc4ff?style=flat-square)
+![skills](https://img.shields.io/badge/skills-31-7cc4ff?style=flat-square)
 ![agents](https://img.shields.io/badge/agents-5-8b7cff?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-3f9d6b?style=flat-square)
 ![last commit](https://img.shields.io/github/last-commit/70asunflower/70asunflower-skills?style=flat-square&color=ffb454&label=last%20commit)
@@ -12,7 +12,7 @@
 
 ## 先看这几个
 
-28 个技能里，最能说明这套东西怎么用的是这六个：
+这些技能里，最能说明这套东西怎么用的是这六个：
 
 | 技能 | 它解决什么 |
 |---|---|
@@ -84,7 +84,7 @@ skills/
 
 之后 `status` / `link` / `doctor` 都会同时看这两个根，junction 分别指向各自所在的根，agent 侧完全无感——它看到的仍是一层平铺的技能目录。`gitignore` 命令只管 `hub`，`vendor` 根本不进仓库，也就不需要排除名单了。
 
-## 全部 29 个技能
+## 全部 31 个技能
 
 按用途分组。标 `personal` 的绑了个人路径 / 账号 / 登录态，别人装了要改配置；
 其余可以直接拿去用（个别技能含本机解释器路径，按需改一行）。
@@ -148,6 +148,7 @@ skills/
 | [trek-mcp-ops](./trek-mcp-ops/) | `personal` · 自部署 TREK 旅行规划器（Docker + 内置 MCP 135 工具）的启停/建行程/排障手册，含本机端口与代理配置 |
 | [csdn-publish-mcp](./csdn-publish-mcp/) | `personal` · 自建 MCP 服务器：playwright-core 接管专属 Chrome 配置档，把本地 Markdown 连图存成 CSDN 草稿（图走官方图床），与官方「CSDN 同步助手」的反方向互补 |
 | [multi-publish-mcp](./multi-publish-mcp/) | `personal` · 多平台草稿 MCP（适配器逆向自「CSDN 同步助手」扩展）：知乎草稿已实现，公众号/小红书/抖音端点已提取待实现；复用 csdn-publish-mcp 的自动化 Chrome 登录态 |
+| [lulu-companion](./lulu-companion/) | `personal` · 桌面水豚「噜噜」伴侣的本机 HTTP API：开工/完成/失败/等确认时发短消息、切换动作与记忆；依赖 `127.0.0.1:7778` 与本地 token |
 
 ## 维护本仓库
 

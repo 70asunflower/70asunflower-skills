@@ -984,6 +984,7 @@ DEFAULT_RULE_TARGETS = {
     "gemini": HOME / ".gemini" / "GEMINI.md",
     "antigravity": HOME / ".gemini" / "GEMINI.md",
     "dsh": HOME / ".dsh" / "AGENTS.md",
+    "qoder": HOME / ".qoder-cn" / "AGENTS.md",
     # WorkBuddy 的记忆文件在 user-<id>-personal/ 下，id 每台机器不同，用通配展开
     "workbuddy": HOME / ".workbuddy" / "user-*-personal" / "MEMORY.md",
     "workbuddy-ai": HOME / ".workbuddy-ai" / "user-*-personal" / "MEMORY.md",
