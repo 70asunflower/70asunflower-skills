@@ -21,9 +21,9 @@ async function main() {
   let width = 1200, height = 800;
   const wm = svg.match(/width="(\d+(?:\.\d+)?)/);
   const hm = svg.match(/height="(\d+(?:\.\d+)?)/);
-  const vbm = svg.match(/viewBox="[\d.\s-]+ (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/);
+  const vbm = svg.match(/viewBox=["']\s*([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)\s*["']/);
   if (wm && hm) { width = +wm[1]; height = +hm[1]; }
-  else if (vbm) { width = +vbm[1]; height = +vbm[2]; }
+  else if (vbm) { width = +vbm[3]; height = +vbm[4]; }
 
   const executablePath = CHROME_CANDIDATES.find((p) => p && fs.existsSync(p));
   if (!executablePath) throw new Error("no Chrome/Edge found; set FIREWORKS_CHROME_PATH");

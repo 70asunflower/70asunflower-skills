@@ -54,8 +54,8 @@ call <skill>/scripts/shoot.bat file:///D:/tmp/<名>-mini.html D:\...\out.png "20
 
 - ⚠️ shoot.bat 在 ZCode 的 cmd 包装下可能报 `< was unexpected at this time.`（2026-10-18 实测）——此时改用 subprocess runner 直调 Chrome，参数同 bat：`subprocess.run([CHROME,"--headless","--disable-gpu","--hide-scrollbars","--force-device-scale-factor=2","--default-background-color=FFFFFFFF",f"--window-size={w},{h}",f"--screenshot={out}",url])`。
 
-- `--force-device-scale-factor=2` 出 2x 图（打印清晰）；窗口高度 = 内容高，宁大勿小。
-- **渲染后必须 Read PNG 目检**：文字重叠、元素出画布、颜色丢失都只能靠目检发现（踩过 ×4）。整图之外再对重点区域做一次 PIL crop 放大——缩略整图上深色小字形会有摩尔纹假象（圆圈里的 X 看似红叉），crop 后再下结论。
+- `--force-device-scale-factor=2` 出 2x 图（打印清晰）；**窗口高宽必须与内容包围盒精准咬合（贴边安全余量仅留 8~16px）**，严禁使用“宁大勿小”导致四周留出巨幅空白占地方。
+- **渲染后必须 Read PNG 目检**：文字重叠、元素出画布、四周大面积留白都只能靠目检发现（踩过 ×4）。整图之外再对重点区域做一次 PIL crop 放大——缩略整图上深色小字形会有摩尔纹假象（圆圈里的 X 看似红叉），crop 后再下结论。
 - cmd 坑：没有 heredoc、没有 `tail`；批量修改 SVG 写成 `patch_*.py` 脚本文件执行，别用 `python - <<EOF`。
 
 ## 第 3 步｜上传思源 assets
@@ -94,9 +94,10 @@ call <skill>/scripts/shoot.bat file:///D:/tmp/<名>-mini.html D:\...\out.png "20
   2. **严禁在同一 `<text>` 内混入 Unicode 图标/符号**：严禁在正文汉字前写 `●`、`❌`、`✔`、`★`、`▲` 等特殊符号。这些字符来自 Symbol 回退字体，切回中文字体时会导致光标水平前进量错乱，引发字符重叠。图标一律改用 SVG 纯矢量绘制（如 `<rect>` 药丸徽章 `[阻断]`、`[压缩]`、`<circle>` 状态圆点，或独立定位的单独 `<text>`）。
   3. **字体栈中文优先**：`font-family="'Microsoft YaHei', 'PingFang SC', sans-serif"`。严禁以英文字体（如 Segoe UI）开头，否则符号/括号/标点切换字体会导致后接汉字基线与字距错乱。
   4. **行高呼吸间距**：两行文字 baseline 间距必须 $\ge 20\text{px}\sim 24\text{px}$（字号 12px 时）。严禁 14~16px 的极限间距。
-- **消除空洞与紧凑构图法则（Anti-Blankness）**：
-  1. 外层容器与 viewBox 高度必须与卡片紧密咬合（例如内部卡片 190px，则容器 210px，外层 viewBox 280~310px 即可）。严禁 viewBox 520px 而内容仅 200px 留出 100px+ 巨大空洞。
-  2. 内部卡片纵向空间自然饱满：采用“标题栏 + 载荷展示区 + 系统工程属性区”分层填充，杜绝卡片内部大块空白。
+- **消除空洞与紧凑构图法则（Anti-Blankness & Minimal Whitespace）**：
+  1. **外层容器与 viewBox 高度紧密咬合**：内容到哪，viewBox 收到哪。例如内部卡片 190px，则容器 206px，外层 viewBox 设 210~220px 即可（留 8~15px 安全边距）。严禁 viewBox 520px 而内容仅 200px 留出 100px+ 巨大空白。
+  2. **渲染窗口与 viewBox 精准对齐**：调用 `shoot.bat` 或 Chrome headless 传参 `--window-size` 必须与 viewBox 精确一致（如 `"900,240"`），严禁使用 1090 等超大默认高度导致下方留出巨大白底。
+  3. **内部空间自然饱满**：采用“标题栏 + 载荷展示区 + 系统工程属性区”分层填充，杜绝卡片内部大块空虚空白。多项内容横向优先排布，避免纵向拉扯过多页面空间。
 - **连线与跨越安全边距**：
   1. 连线箭头上下标注的长标签（如 `W_embed[id]`），跨度必须大于文字宽度 + 16px 安全边距，否则会被相邻卡片边框遮挡剪裁。
   2. 中文像素宽估算：中文字数 × 字号 + 8px；英文按 6~7px/字符估算。

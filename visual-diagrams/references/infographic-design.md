@@ -18,18 +18,24 @@
 
 ### Step 3: 导出 PNG
 
-运行截图脚本：
+运行截图脚本（紧凑裁切，优先对准 `.card` 节点，严禁残留大片空白）：
 
 ```bash
 cd <skill-path>/scripts
-python screenshot.py <path-to-html> [--output <output-png>] [--viewport 900x1200]
+python screenshot.py <path-to-html> [--output <output-png>] [--viewport 900x800]
 ```
 
-如果指定了 `--output`，图片保存到指定路径；否则默认保存到 HTML 同目录下，文件名加 `_card.png` 后缀。
+如果指定了 `--output`，图片保存到指定路径；否则默认保存到 HTML 同目录下，文件名加 `_card.png` 后缀。截图前确保外层容器无多余空白，图片尺寸紧贴卡片。
 
 ---
 
 ## 设计规范
+
+### 紧凑排版与留白极小化原则
+
+1. **内边距紧致**：卡片容器 padding 采用 `20px~28px`，杜绝 50px+ 巨幅外边空旷带；
+2. **内容密度自然饱满**：平行项采用 2~3 栏网格，卡片高度由内容自适应撑开，杜绝大框装小字；
+3. **视口精准贴合**：截图高度严禁盲目设为 1200+，须与卡片真实高度一致（加 8~16px 安全余量）。
 
 ### 字体
 
@@ -66,12 +72,12 @@ python screenshot.py <path-to-html> [--output <output-png>] [--viewport 900x1200
 .card {
   width: 900px;
   background: var(--bg);
-  padding: 48px 50px;
+  padding: 24px 28px; /* 紧凑内边距，留白极小化，防占地方 */
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  gap: 16px;          /* 紧凑组件间距 */
+  box-shadow: 0 10px 30px rgba(0,0,0,0.4);
 }
 ```
 

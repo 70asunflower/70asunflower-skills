@@ -48,7 +48,12 @@ def main():
         )
         page.goto(f"file:///{html_path.as_posix()}")
         page.wait_for_load_state("networkidle")
-        page.screenshot(path=str(output_path), full_page=True)
+        # 优先紧贴 .card 节点精确裁切，杜绝全页面多余外边距与底部死白
+        card = page.locator(".card")
+        if card.count() > 0:
+            card.first.screenshot(path=str(output_path))
+        else:
+            page.screenshot(path=str(output_path), full_page=True)
         browser.close()
 
     print(f"Saved: {output_path}")
