@@ -159,6 +159,10 @@ def make_end_clamp(plate_thick=2.0, is_base=True):
    - 模型单位常为米：整体 `scale.setScalar(1000)` 转毫米，剖切滑块/包围尺寸才有物理意义。
 6. **参考 CAD 的垃圾几何**（丝印面片、冗余备用外壳、虚拟网络节点）：用 `EXCLUDED_COLORS` 颜色黑名单剔除。定位"屏幕上某个异物是什么"禁止靠猜，用二分法：复制 HTML → 正则替换排除集 → 每轮 snap 截图对比，2~3 轮锁定颜色组（详见 [Three.js 预览避坑与调试手册](./references/threejs_preview_pitfalls.md)）。
 
+### 界面风格规范（unslop 定稿）
+
+预览的侧栏/面板 UI 按「仪器面板」方向执行：墨蓝中性 ramp（`#0b0f19` 底与场景同色 / `#111827` 侧栏 / `#1f2937` 卡片）+ 单一强调色 `#38bdf8`（只用于交互态与列头/提示框左细线）；3D 视口是屏上唯一主视觉，多色内容只出现在模型与光束里。硬禁项：徽章药丸、`uppercase`/宽字距、字重 >600、`transition: all`、彩色底提示框；间距走 4px 网格（侧栏/卡片 padding 16、行距 8、组头 12/8）、数字 `tabular-nums`、文案无感叹号。精确值表与渲染门禁见 [预览界面风格规范](./references/preview_ui_style.md)；灯光与材质还原的正确性规则仍以路线 B 第 5 条为准，两线勿混。
+
 ### 语法与渲染双重校验
 
 ```powershell
