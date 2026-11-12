@@ -88,6 +88,7 @@ node <本技能目录>/install-rules.js --apply  # 确认后写入
 |---|---|---|
 | `idle` | 呼吸待机 + 视线跟随 | 默认，收工清场 |
 | `running` | 敲键盘工作 | 写代码、跑批、长任务 |
+| `typing` | 敲键盘 | 检测到用户打字时自动触发，一般无需手动设置 |
 | `review` | 托腮思考 | 代码审查、成果检查 |
 | `jumping` | 起跳欢呼 | 达成目标 |
 | `cheer` | 举高欢呼 | 任务完成 |
@@ -111,7 +112,7 @@ node <本技能目录>/install-rules.js --apply  # 确认后写入
 | `GET /profile` | 称呼、语气、字数上限、免打扰、随机动作配置 |
 | `POST /profile` | 白名单字段合并写入 |
 | `GET /status` | 等级、经验、今日打卡、连续天数、记忆条数 |
-| `POST /say` | `{text, state?, duration?}`，气泡 + 动作 |
+| `POST /say` | `{text, state?, duration?, repeat?}`，气泡 + 动作；不给 duration 时气泡随动作时长（notify 连播 3 次约 21 秒） |
 | `POST /state` | `{state}` 切动作 |
 | `POST /memory` | `{text}` 记一条自由记忆（≤300 字） |
 | `POST /checkin` | 打卡（+10 XP，达标 +50） |
