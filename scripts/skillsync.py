@@ -44,6 +44,12 @@ DEFAULT_AGENTS = {
     "gemini": HOME / ".gemini" / "config" / "skills",
     "antigravity": HOME / ".gemini" / "config" / "skills.json",
     "dsh": HOME / ".dsh" / "skills",
+    # 豆包（DoubaoWork，Aha/Chromium 内核）。用户级技能根就是 ~/.agents/skills：
+    # 应用启动时按 <根>/<子目录> 逐个收集本机技能（日志 `local skills collection completed dir_count=N`，
+    # N 与目录数一一对应），junction 能被正常识别。
+    # 另有项目级 <project>/.agents/skills、<project>/.doubaowork/skills（目录不存在就跳过，日志可见）。
+    # 不要改用 workspace 下的 .skills / .user_skills：前者是云端技能包托管目录，后者会被当成新技能上传成副本。
+    "doubao": HOME / ".agents" / "skills",
 }
 
 DEFAULT_HUB = HOME / ".agents" / "skills"
@@ -123,6 +129,8 @@ def load_config():
         "roots": [],     # 技能根目录列表；hub 是其中之一，其余为只分发不入库的目录
         "agents": {k: str(v) for k, v in DEFAULT_AGENTS.items()},
         "exclude": {},   # {agent: [skill, ...]} 该 agent 不接收的技能
+        "rules_targets": None,  # {agent: 路径 或 [路径, ...]} 覆盖 DEFAULT_RULE_TARGETS
+        "rules_backup_dir": None,  # 备份目录；不设则与被改文件同目录（豆包的项目级目标会污染项目根）
         "gitignore_untracked_block": True,
     }
     if CONFIG_PATH.exists():
@@ -137,6 +145,12 @@ def load_config():
                 cfg["agents"].update({k: str(v) for k, v in user["agents"].items()})
             if isinstance(user.get("exclude"), dict):
                 cfg["exclude"] = user["exclude"]
+            if isinstance(user.get("rules_targets"), dict):
+                # 有的 agent 没有用户级指令文件（豆包就是：只读 <project>/AGENTS.md），
+                # 这类目标路径是本机/本项目专属的，不进仓库默认表，由本机配置声明。
+                cfg["rules_targets"] = {k: v for k, v in user["rules_targets"].items()}
+            if "rules_backup_dir" in user:
+                cfg["rules_backup_dir"] = str(user["rules_backup_dir"])
             if "gitignore_untracked_block" in user:
                 cfg["gitignore_untracked_block"] = bool(user["gitignore_untracked_block"])
         except Exception as e:
@@ -985,6 +999,7 @@ DEFAULT_RULE_TARGETS = {
     "antigravity": HOME / ".gemini" / "GEMINI.md",
     "dsh": HOME / ".dsh" / "AGENTS.md",
     "qoder": HOME / ".qoder-cn" / "AGENTS.md",
+    "qoder-intl": HOME / ".qoder" / "AGENTS.md",
     # WorkBuddy 的记忆文件在 user-<id>-personal/ 下，id 每台机器不同，用通配展开
     "workbuddy": HOME / ".workbuddy" / "user-*-personal" / "MEMORY.md",
     "workbuddy-ai": HOME / ".workbuddy-ai" / "user-*-personal" / "MEMORY.md",
@@ -992,20 +1007,34 @@ DEFAULT_RULE_TARGETS = {
 
 
 def expand_rule_targets(targets):
-    """把带 * 的目标展开成具体文件路径；无通配的原样返回单元素列表。"""
+    """把带 * 的目标展开成具体文件路径；无通配的原样返回单元素列表。
+
+    一个 agent 可以声明多个目标（列表），比如豆包要为每个项目各写一份 AGENTS.md。
+    """
     out = {}
     for name, path in targets.items():
-        s = str(path)
-        if "*" not in s:
-            out[name] = [Path(s)]
-            continue
-        p = Path(s)
-        base = p.parent.parent
-        if not base.exists():
-            out[name] = []
-            continue
-        out[name] = [hit / p.name for hit in sorted(base.glob(p.parent.name))]
+        specs = path if isinstance(path, (list, tuple)) else [path]
+        hits = []
+        for spec in specs:
+            s = str(spec)
+            if "*" not in s:
+                hits.append(Path(s))
+                continue
+            p = Path(s)
+            base = p.parent.parent
+            if not base.exists():
+                continue
+            hits.extend(hit / p.name for hit in sorted(base.glob(p.parent.name)))
+        out[name] = hits
     return out
+
+
+def merge_rule_targets(cfg):
+    """默认规则目标表 + 本机配置覆盖；同名以配置为准，其余不动。"""
+    merged = dict(DEFAULT_RULE_TARGETS)
+    for k, v in (cfg.get("rules_targets") or {}).items():
+        merged[k] = v
+    return merged
 
 
 def read_rule_block(hub):
@@ -1032,7 +1061,7 @@ def cmd_rules(cfg, args):
         print(f"错误：在 {cfg['hub'] / 'AGENTS.md'} 里找不到规则标记区块")
         return 2
 
-    targets = expand_rule_targets(cfg.get("rules_targets") or DEFAULT_RULE_TARGETS)
+    targets = expand_rule_targets(merge_rule_targets(cfg))
     stamp = time.strftime("%Y%m%d-%H%M%S")
     changed = 0
 
@@ -1072,7 +1101,15 @@ def cmd_rules(cfg, args):
             changed += 1
             if apply:
                 if path.exists() and old.strip():
-                    shutil.copy2(path, path.with_name(path.name + f".bak.{stamp}"))
+                    # 备份别丢在被改文件旁边：豆包的目标是项目级 AGENTS.md，
+                    # 就地留 .bak 会让项目根目录多出巡检认不出的散落文件。
+                    bkdir = cfg.get("rules_backup_dir")
+                    if bkdir:
+                        dst = Path(bkdir) / stamp
+                        dst.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(path, dst / f"{path.parent.name}__{path.name}")
+                    else:
+                        shutil.copy2(path, path.with_name(path.name + f".bak.{stamp}"))
                 path.write_text(new, encoding="utf-8")
 
     if not apply:

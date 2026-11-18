@@ -1,6 +1,6 @@
 ---
 name: agent-skills-sync
-description: 管理本机多个 AI agent（WorkBuddy 国内版/海外版 / Claude Code / Codex / ZCode / Gemini CLI / Antigravity / DeepSeek Harness）共享用户级技能的单一真相源。当用户问「技能怎么同步到所有 agent」「新建一个技能」「写个 skill」「这个技能该放哪」「加一个技能到所有 agent」「各 agent 技能不一致」「某个 agent 里 `/` 看不到技能」「junction 链路断了」，或需要诊断/修复技能目录结构时使用。新建技能前必读：技能只能建在主库，不能用 skill-creator 的默认路径。
+description: 管理本机多个 AI agent（WorkBuddy 国内版/海外版 / Claude Code / Codex / ZCode / Gemini CLI / Antigravity / DeepSeek Harness / Qoder / 豆包 DoubaoWork）共享用户级技能的单一真相源。当用户问「技能怎么同步到所有 agent」「新建一个技能」「写个 skill」「这个技能该放哪」「加一个技能到所有 agent」「某个 agent 里看不到技能」「junction 链路断了」，或需要诊断/修复技能目录结构时使用。新建技能前必读：技能只能建在主库，不能用 skill-creator 的默认路径。
 agent_created: true
 ---
 
@@ -23,8 +23,13 @@ D:\Projects\agent\skills\
         ├── ~/.codex/skills/<skill>          ← junction
         ├── ~/.zcode/skills/<skill>          ← junction
         ├── ~/.gemini/config/skills/<skill>  ← junction (Gemini CLI)
+        ├── ~/.dsh/skills/<skill>            ← junction
+        ├── ~/.qoder{,-cn}/skills/<skill>    ← junction (Qoder 国际版/国内版)
+        ├── ~/.agents/skills/<skill>         ← junction (豆包 DoubaoWork)
         └── ~/.gemini/config/skills.json     ← Antigravity 官方原生直挂主库
 ```
+
+豆包还有两个**项目级**技能根 `<项目>/.agents/skills`、`<项目>/.doubaowork/skills`，只该放"只属于这个项目"的技能，用户级技能库仍走 `~/.agents/skills`。
 
 **WorkBuddy 国内版与海外版是两个独立安装**，配置目录分别是 `~/.workbuddy` 和 `~/.workbuddy-ai`（程序在 `D:\Software\WorkBuddy` 与 `D:\Software\New folder\WorkBuddyAI`），技能目录互不相通，必须各自纳入 `agents` 配置。
 
@@ -44,7 +49,7 @@ D:\Projects\agent\skills\
 
 **边界**：一台机器、用户级技能、你能控制所有 agent 的目录布局。多机、团队、项目级技能都要换方案。
 
-**当前状态（2026-11-03）**：workbuddy / workbuddy-ai / codex / zcode / dsh 五渠道全 junction（zcode、dsh 均于 2026-11-03 接入，53/53）；claude / gemini / antigravity 已注册但 skills 目录不存在，尚未接入。`skillsync.py scan` 显示**多副本漂移 = 0**。junction 拓扑与权属细则见主记忆 `skills-junction-architecture`。
+**当前状态（2026-11-13）**：workbuddy / workbuddy-ai / codex / zcode / dsh / qoder / qoder-intl / 豆包 八渠道全 junction（71/71，豆包 2026-11-13 接入）；antigravity 走声明式直挂；claude / gemini 已注册但 skills 目录不存在，尚未接入。`skillsync.py doctor` 问题数 0。junction 拓扑与权属细则见主记忆 `skills-junction-architecture`。
 
 ## 命令
 
@@ -118,6 +123,18 @@ git commit --no-verify                          # 临时跳过
 海外版 `~/.workbuddy-ai/user-<id>/MEMORY.md`，由 `rules --apply` 写入同一个规则区块。
 
 **dsh 的两条通道**：技能读 `~/.dsh/skills`（rank 400，junction 热生效，新增技能下一轮对话即可见）；规则读 `~/.dsh/AGENTS.md`。**不要同时写 `~/.agents/AGENTS.md`**——dsh 的全局指令链是 `~/.dsh/AGENTS.md` → `~/.agents/AGENTS.md` → 项目链，两处都写等于区块重复注入。
+
+**豆包（DoubaoWork）三个同名目录只有一个能用**：用户级技能根是 `~/.agents/skills`（应用启动时按 `<根>/<子目录>` 收集，日志 `[agent_skill] local skills collection completed dir_count=N`，N 与目录数一一对应）。同一台机器上还有 `…\agent_mode\workspace\.skills`（云端技能包托管，会被远端清单对账清理）和 `.user_skills`（本地 USER 技能，会被当成待上传技能推到云端）——**往这两个里面挂 junction 等于制造副本，别用**。项目级 `<项目>/.agents/skills`、`<项目>/.doubaowork/skills` 可用，但只放本项目专属技能。
+
+**豆包没有用户级指令文件**：它只读项目级 `<项目>/AGENTS.md`（`[ai.skill] readAgentsMd projectDir=…`，上限 `agents_md_max_read_bytes=131072`，128 KB）。所以它不在 `DEFAULT_RULE_TARGETS` 里（那里面都是机器级路径，写进公开仓库就成了别人的路径），改用本机 `~/.agents/skillsync.json` 的 `rules_targets` 覆盖：
+
+```json
+"rules_targets": { "doubao": ["D:\\Projects\\agent\\doubao\\AGENTS.md"] }
+```
+
+多项目就加路径（列表），或写通配 `D:\\Projects\\agent\\*\\AGENTS.md`——注意通配会把文件写进匹配到的**每个项目**。`rules --apply` 会把配置表和默认表合并，覆盖同名项、不影响其它 agent。
+
+**豆包技能清单更新要重开会话**：日志是启动时打的，挂完新技能不重启看不到变化。想确认接入，别只看 `status` 有没有 doubao 列，去看 `dir_count` 是否等于 `~/.agents/skills` 下的目录数。
 
 **`.gitignore` 区块只减不增**：早期按「目录存在但 git 未跟踪」自动判定第三方技能，结果把
 自己新建的技能也一起扫了进去——从此进不了 git，而且没有任何提示（实测 31 个被排除的目录里

@@ -206,7 +206,8 @@ def scan_markdown(path: Path, root: Path) -> None:
         if hits:
             add("E", "A", "emoji", rel, "字符: " + " ".join(hits), 5, i)
         m = PLACEHOLDER_TEXT.search(clean)
-        if m:
+        if m and not rel.endswith("审查报告.md"):
+            # 审查报告自身豁免：报告的问题清单会引用占位词文本，自我审查会造成永动误报
             add("W", "A", "占位残留", rel, f"命中「{m.group(1)}」，交付前应填写或清除", 3, i)
     if body_lines < 2:
         add("W", "A", "空壳文档", rel, "除标题外几乎没有正文，应补写或删除", 4)
@@ -821,7 +822,7 @@ def write_report(root: Path, report: str, out: str) -> None:
     print(f"[报告] 已写入 {outp}")
     log = outp.parent / (outp.stem + ".log.md")
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    entry = (f"## {now} — 创建\n- 修改者：project-review\n"
+    entry = (f"## {now} — 创建\n- 模型：project-review（自动化审查脚本）\n"
              f"- 摘要：生成项目审查报告\n- 原因：阶段性规范审查\n")
     if log.exists():
         with log.open("a", encoding="utf-8", newline="\n") as fh:

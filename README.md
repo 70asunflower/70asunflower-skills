@@ -60,6 +60,9 @@ cp -r project-init ~/.claude/skills/
 - ZCode：`~/.zcode/skills/`
 - Gemini CLI：`~/.gemini/config/skills/`
 - Antigravity：`~/.gemini/config/skills.json`（原生声明式直挂主库，避开 Windows Junction 限制）
+- dsh：`~/.dsh/skills/`
+- Qoder（国内 / 国际版）：`~/.qoder-cn/skills/`、`~/.qoder/skills/`
+- 豆包（DoubaoWork）：`~/.agents/skills/`（项目级另有 `<项目>/.agents/skills/`；**别用** workspace 下的 `.skills` 与 `.user_skills`，前者是云端技能包托管目录，后者会被上传成副本）
 
 技能由 agent 按描述自动触发，不需要记命令——每个 `SKILL.md` 开头的 `description` 就是触发条件。
 
@@ -131,7 +134,7 @@ skills/
 
 | 技能 | 说明 |
 |---|---|
-| [agent-skills-sync](./agent-skills-sync/) | 多 agent（WorkBuddy/Claude/Codex/ZCode/Gemini）共享用户级技能的单一真相源：junction 分发、状态矩阵、漂移分类与冲突保护 |
+| [agent-skills-sync](./agent-skills-sync/) | 多 agent（WorkBuddy/Claude/Codex/ZCode/Gemini/dsh/Qoder/豆包）共享用户级技能的单一真相源：junction 分发、状态矩阵、漂移分类与冲突保护 |
 | [project-init](./project-init/) | 项目底线生成器：git + AGENTS.md（唯一规范来源）+ 三层留痕（项目记忆 / 项目日日志 / 逐文件 `.log.md`，条目带模型 id）+ 命名硬约束；结构按 minimal/docs/software 预设或自定义声明，agent 入口由各 agent 按需自建；含接管/升级/巡检 |
 | [project-review](./project-review/) | 项目六维审查评分 + 审计报告，与 project-init 互补 |
 | [notebook-patching](./notebook-patching/) | Jupyter Notebook (.ipynb) 与 IDE 打开状态下的受限文件快速安全修改工作流，规避内联转义与 Auto-Save 内存覆盖冲突 |
