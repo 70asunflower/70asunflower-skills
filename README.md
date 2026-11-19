@@ -152,6 +152,7 @@ skills/
 | [csdn-publish-mcp](./csdn-publish-mcp/) | `personal` · 自建 MCP 服务器：playwright-core 接管专属 Chrome 配置档，把本地 Markdown 连图存成 CSDN 草稿（图走官方图床），与官方「CSDN 同步助手」的反方向互补 |
 | [multi-publish-mcp](./multi-publish-mcp/) | `personal` · 多平台草稿 MCP（适配器逆向自「CSDN 同步助手」扩展）：知乎草稿已实现，公众号/小红书/抖音端点已提取待实现；复用 csdn-publish-mcp 的自动化 Chrome 登录态 |
 | [lulu-companion](./lulu-companion/) | `personal` · 桌面水豚「噜噜」伴侣的本机 HTTP API：开工/完成/失败/等确认时发短消息、切换动作与记忆；依赖 `127.0.0.1:7778` 与本地 token |
+| [makeit](./makeit/) | `personal` · 想法变实物编排器：可行性头脑风暴 → 全网找类似方案 → 定路线（闸门A）→ 3D CAD 示意图 → 淘宝实搜 BOM 三档总价（闸门B）→ first-shot 原理文档交付思源；真实性铁律（实抓链接价格、可行性三档标注、做不如买），方法论各归属主技能只留指针 |
 
 ## 维护本仓库
 
