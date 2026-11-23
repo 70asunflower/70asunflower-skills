@@ -16,7 +16,7 @@ metadata:
 
 ---
 
-## 一、六大底层铁律（Core Iron Rules）
+## 一、七大底层铁律（Core Iron Rules）
 
 ### 1.1 事实闭环与零脑补铁律（Zero Fabrication & Strict Grounding）
 - **事实边界绝对封闭**：PPT 与讲稿中的所有研究背景、卫星型号、星座名称、任务代号、发射日程、实验机构、基金课题编号等，**必须 100% 严格来源于给定论文或用户指定的输入资料**。严禁借助模型预训练记忆无中生有、过度推演或「好心脑补」（例如：原文未提及具体星座，严禁脑补「天算星座」或虚构发射计划）。
@@ -58,6 +58,22 @@ metadata:
 - **双轨讲稿交付**：
   1. 通过 `slide.notes_slide.notes_text_frame.text` 将逐页提示词注入 PPTX 内部。
   2. 交付单文件交互式 HTML 提词器（带秒级计时器、幻灯片联动、排练模式）。
+
+### 1.7 科研院所/双联机构封面铁律（Title Slide Canonical Standards）
+学术交流与科研院所研讨会的封面必须坚持「**极简、庄重、对称、零装饰**」，严禁套用商业宣传片式的星空渐变、假 3D 渲染图或芯片电路发光特效。
+
+1. **画布背景**：坚守 100% 纯白底色（`#FFFFFF`），保持最高学术严谨度与打印/投影通用性。
+2. **顶部双翼机构标（Dual-Wing Logos）**：
+   - 主办/牵头方置于左上角，联合/交流方置于右上角；
+   - **底边基线对齐（Baseline Alignment）**：两机构 Logo 宽高比往往差异悬殊（如垂直堆叠方标 vs 横版长条标），严禁机械垂直居中对齐，**必须统一对齐底边**，避免右侧悬空或左侧下沉；
+   - 上边距预留 8%~12%，左右两端预留 3%~5% 安全边距。
+3. **中央中轴主标题（Centered Grand Title）**：
+   - 位于画面垂直 50%~55% 黄金分割带，水平严格居中；
+   - 字号 `Pt(40)` ~ `Pt(44)` 思源黑体/微软雅黑粗体，纯炭黑 `#111827` 或牛津深蓝 `#0C2340`；
+   - 标题凝练有力度，坚决不加色块底衬、描边、外发光或浮夸下划线。
+4. **底部极简落款（Centered Meta Footer）**：
+   - 会议日期/汇报人置于画面底部（垂直 80%~85%），水平严格居中；
+   - `Pt(16)` ~ `Pt(18)` 弱化灰（`#4B5563`）或深炭黑，纯文本排版，不堆砌多余彩色小图标。
 
 ---
 
@@ -114,11 +130,22 @@ python export_pngs.py
 Stop-Process -Name POWERPNT -Force -ErrorAction SilentlyContinue
 ```
 
+### 3.4 异构 Logo 顶部双翼底边对齐计算
+当两方机构 Logo 高宽比差异悬殊时，以统一的底边基线 `target_bottom` 逆推各 Logo 的 `top` 坐标：
+```python
+# 设定统一底边基线（如距离顶部 3.0 英寸）
+target_bottom = Inches(3.0)
+# 左侧方标
+logo_left = slide.shapes.add_picture(path_left, Inches(0.6), target_bottom - h_left, width=w_left, height=h_left)
+# 右侧细长标（严格底对齐，杜绝悬空）
+logo_right = slide.shapes.add_picture(path_right, Inches(13.333 - 0.6) - w_right, target_bottom - h_right, width=w_right, height=h_right)
+```
+
 ---
 
 ## 四、标准 10~12 页学术会议 PPT 架构范式（8~12 分钟）
 
-- **Slide 1: Title & Key Metadata**（论文标题、会议全称、讲者/通讯作者、4 枚核心特性徽章；严禁增删作者或单位）
+- **Slide 1: Title & Key Metadata**（研讨会/论文标题、双翼机构标底对齐、汇报人/日期极简居中；严禁套用虚构科技插图）
 - **Slide 2: Background & The Compute Gap**（应用场景驱动、1000× 算力墙矛盾、核心研究问题）
 - **Slide 3: Research Gap & Objectives**（现有工作局限 vs 本文整机级突破、3 大核心科研问题）
 - **Slide 4: Hardware Assembly & Radiation Transport**（被测器件 CAD 爆炸图 + NIST PSTAR 粒子阻截分析表/曲线）
@@ -141,5 +168,6 @@ Stop-Process -Name POWERPNT -Force -ErrorAction SilentlyContinue
 - [ ] **大字号**：正文不低于 12pt，标题不低于 20pt，数据大数不低于 18pt。
 - [ ] **版面饱满**：零空洞死白，网格卡片搭配矢量学术图标。
 - [ ] **无组件重叠**：表格未压盖图表，图表 Caption 未压盖 Footer 标尺。
+- [ ] **封面庄重规范**：双翼 Logo 严格底边对齐、主标题居中大字重（40~44pt）、底部极简落款、零 AI 浮夸背景插图。
 - [ ] **全量渲染质检**：已导出全量 1080P PNG 并逐页人工/工具比对核对无误。
 - [ ] **讲稿完整注入**：PPTX 内部已注入 Speaker Notes，外部已配齐逐词讲稿与交互提词器。
