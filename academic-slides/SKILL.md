@@ -1,8 +1,8 @@
 ---
 name: academic-slides
-description: "国际学术会议（IEEE/ACM/CCF/顶刊）汇报 PPT 与逐词讲稿端到端制作技能：严格去 AI 蓝绿配色（牛津深蓝+纯白+炭黑+石板灰）、极端文字提炼（粗体标签+3-7词结论）、大会级大字号（正文12-14pt）、满版网格卡片布局与单色学术图标、python-pptx 参数化生成、PowerPoint COM 无头全量高清质检渲染、以及精准对齐时长的英文/中文逐词讲稿与交互式 HTML 提词器。Triggers: 会议汇报, 会议PPT, 学术PPT, 论文PPT, 答辩PPT, 做汇报PPT, conference slides, presentation deck, oral presentation, 8分钟汇报."
+description: "国际学术会议（IEEE/ACM/CCF/顶刊）汇报 PPT 与逐词讲稿端到端制作技能：严格事实闭环（零脑补星座/发射计划/未提及实体）、去 AI 蓝绿配色（牛津深蓝+纯白+炭黑+石板灰）、极端文字提炼（粗体标签+3-7词结论）、大会级大字号（正文12-14pt）、满版网格卡片与单色学术图标、python-pptx 参数化生成、PowerPoint COM 无头全量高清质检渲染、精准对齐时长的逐词讲稿与交互式 HTML 提词器。Triggers: 会议汇报, 会议PPT, 学术PPT, 论文PPT, 答辩PPT, 做汇报PPT, conference slides, presentation deck, oral presentation, 8分钟汇报."
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   status: active
   related_skills:
     - paper-figures
@@ -16,9 +16,16 @@ metadata:
 
 ---
 
-## 一、五大底层铁律（Core Iron Rules）
+## 一、六大底层铁律（Core Iron Rules）
 
-### 1.1 顶会学者风反 AI 配色（Anti-AI Palette）
+### 1.1 事实闭环与零脑补铁律（Zero Fabrication & Strict Grounding）
+- **事实边界绝对封闭**：PPT 与讲稿中的所有研究背景、卫星型号、星座名称、任务代号、发射日程、实验机构、基金课题编号等，**必须 100% 严格来源于给定论文或用户指定的输入资料**。严禁借助模型预训练记忆无中生有、过度推演或「好心脑补」（例如：原文未提及具体星座，严禁脑补「天算星座」或虚构发射计划）。
+- **材料未提一律泛化陈述**：
+  - 原文仅说 "future in-orbit validation"，PPT 与讲稿只能陈述 "In-Orbit Flight Demonstration" 或 "Future Orbital Validation"，严禁擅自冠以任何具体卫星名字或计划代号；
+  - 原文未列基金编号时，只列写论文首页声明的资助来源名称，绝不编造代码；
+  - 严禁擅自虚构未在论文署名中的合作联盟、发射场或测试载荷。
+
+### 1.2 顶会学者风反 AI 配色（Anti-AI Palette）
 - **画布**：纯白底色 `#FFFFFF`（`RGB(255, 255, 255)`），坚决杜绝发光渐变、黑客暗黑风或泛灰背景。
 - **主标题与结构强调**：牛津深蓝 `#0C2340`（`RGB(12, 35, 64)`，经典、沉稳、学术权威感）。
 - **粗体关键词标签**：深炭黑 `#111827`（`RGB(17, 24, 39)`，最高对比度）。
@@ -26,19 +33,19 @@ metadata:
 - **元信息/页码/页脚**：弱化灰 `#6B7280`（`RGB(107, 114, 128)`）。
 - **异常/失效强调（极度克制）**：仅限单一学术深绯红 `#991B1B`（`RGB(153, 27, 27)`），严禁荧光红、荧光绿、青蓝、霓虹紫等 AI 味色彩。
 
-### 1.2 极端文字压缩铁律（Radical Text Pruning）
+### 1.3 极端文字压缩铁律（Radical Text Pruning）
 - **定位**：幻灯片是讲者的**视觉背景**，不是供观众静读的论文。观众在听讲时无法兼顾长句阅读。
-- **句式铁律**：正文要点严格遵守 **`• 【粗体关键词标签】: 【3~7 词精练论断】`**，严禁出现超过 1 行的叙述句。
+- **句式铁律**：正文要点严格遵守 **`• 【粗体关键词标签】: 【3~7 词精炼论断】`**，严禁出现超过 1 行的叙述句。
 - **分工边界**：详细背景、因果推导、实验细节与学术辩护**100% 写入演讲讲稿与 Speaker Notes**，由讲者口述，绝不堆在 PPT 上。
 
-### 1.3 大会级大字号排版（Conference-Scale Typography）
+### 1.4 大会级大字号排版（Conference-Scale Typography）
 - **幻灯片主标题**：`Pt(20)` ~ `Pt(22)` 粗体（牛津深蓝，控制在 1 行内，绝不折行挤压下方卡片）。
 - **卡片/分栏标题**：`Pt(13)` ~ `Pt(14)` 粗体。
 - **正文列表要点**：`Pt(12)` ~ `Pt(14)`（后排清晰可见，彻底告别 8~10pt 微缩字）。
 - **指标大数徽章**：`Pt(18)` ~ `Pt(32)` 粗体大数 + `Pt(10)` 说明标签。
 - **表格单元格**：表头 `Pt(10.5)` ~ `Pt(11)` 粗体白字；数据行 `Pt(9.5)` ~ `Pt(10)`，并强制收紧上下内边距。
 
-### 1.4 网格化满版布局与学术矢量图标（Canvas Balance）
+### 1.5 网格化满版布局与学术矢量图标（Canvas Balance）
 - **16:9 宽屏黄金画幅**：宽度 `13.333"`，高度 `7.50"`。
 - **满版卡片网格**：
   - 顶部指标徽章栏（Metric Badges）：4 枚均匀分布（如 `y=1.45"`, `w=2.80"`, `h=1.05"`）。
@@ -46,7 +53,7 @@ metadata:
   - 底部结论/分界条（Verdict/Clamp Bar）：固定在底端，充实版面。
 - **单色学术矢量图标**：在指标、分段与卡片左上角配备单色 0.32"~0.38" 高清学术图标（卫星、芯片、辐射、死锁、时序、电源、检核勾叉等），锚定视觉动线。
 
-### 1.5 语速对齐的逐词口述讲稿（Verbatim Oral Script）
+### 1.6 语速对齐的逐词口述讲稿（Verbatim Oral Script）
 - **国际会议英文语速**：标准口述语速为 **125 ~ 135 词/分钟**（8分钟报告总词数控制在 1000 ~ 1080 词；12分钟报告控制在 1500 ~ 1600 词）。
 - **双轨讲稿交付**：
   1. 通过 `slide.notes_slide.notes_text_frame.text` 将逐页提示词注入 PPTX 内部。
@@ -111,7 +118,7 @@ Stop-Process -Name POWERPNT -Force -ErrorAction SilentlyContinue
 
 ## 四、标准 10~12 页学术会议 PPT 架构范式（8~12 分钟）
 
-- **Slide 1: Title & Key Metadata**（论文标题、会议全称、讲者/通讯作者、4 枚核心特性徽章）
+- **Slide 1: Title & Key Metadata**（论文标题、会议全称、讲者/通讯作者、4 枚核心特性徽章；严禁增删作者或单位）
 - **Slide 2: Background & The Compute Gap**（应用场景驱动、1000× 算力墙矛盾、核心研究问题）
 - **Slide 3: Research Gap & Objectives**（现有工作局限 vs 本文整机级突破、3 大核心科研问题）
 - **Slide 4: Hardware Assembly & Radiation Transport**（被测器件 CAD 爆炸图 + NIST PSTAR 粒子阻截分析表/曲线）
@@ -121,13 +128,14 @@ Stop-Process -Name POWERPNT -Force -ErrorAction SilentlyContinue
 - **Slide 8: Multi-Tier Forensic Elimination Matrix**（系统级自顶向下排除决策树 + 8 层软硬件法医矩阵）
 - **Slide 9: Root-Cause Mechanism & Deadlock Loop**（PDN 电源拓扑图 + 4 步死锁循环卡片 + 硬件死锁最终判据）
 - **Slide 10: Avionics Hardening & OOB Mitigation**（传统看门狗失效教训 + 带外独立微控制器切电架构与决策流）
-- **Slide 11: Summary of Contributions & Flight Roadmap**（4 项科学工程贡献 + 4 阶段在轨星座部署路线 + 4 枚统计徽章）
-- **Slide 12: Conclusion & Acknowledgments**（3 项核心结论卡 + 课题基金资助 + 讲者/通讯作者联系方式与 Q&A 引导）
+- **Slide 11: Summary of Contributions & Future Roadmap**（4 项科学工程贡献 + 原文提及的未来规划；未提及具体星座/卫星名严禁擅自虚构）
+- **Slide 12: Conclusion & Acknowledgments**（3 项核心结论卡 + 原文明确资助来源 + 讲者/通讯作者联系方式与 Q&A 引导）
 
 ---
 
 ## 五、交付自检清单（Quality Gate）
 
+- [ ] **事实闭环**：无任何脑补的星座名、发射计划、课题编号或未经论文提及的合作方。
 - [ ] **色彩纯净**：无青蓝、荧光绿、紫粉渐变，无大面积纯黑背景。
 - [ ] **文字极简**：无超过 1 行的长句，全部以加粗标签（Bold Tag）+ 精炼结论呈现。
 - [ ] **大字号**：正文不低于 12pt，标题不低于 20pt，数据大数不低于 18pt。
