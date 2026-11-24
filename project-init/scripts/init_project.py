@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -315,13 +316,19 @@ def do_upgrade(root: Path, model: str) -> int:
                                      fromfile=f"AGENTS.md（当前 {curver}）",
                                      tofile=f"AGENTS.md（新模板 {VERSION}）", lineterm=""))
     print("\n".join(diff[:200]))
+    # 临时区只在结构表登记了 tmp/ 时才用项目内目录，否则落系统临时目录，
+    # 避免给声明为 minimal 的项目凭空造出未登记目录
+    tmp_declared = any(p.rstrip("/") == "tmp" for p, _, _ in rows)
+    if tmp_declared:
+        out = root / "tmp" / "AGENTS.new.md"
+    else:
+        out = Path(tempfile.gettempdir()) / f"{root.name}-AGENTS.new.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
     if len(diff) > 200:
-        print(f"…（diff 共 {len(diff)} 行，已截断，完整新模板见 tmp/AGENTS.new.md）")
-    out = root / "tmp" / "AGENTS.new.md"
-    out.parent.mkdir(exist_ok=True)
+        print(f"…（diff 共 {len(diff)} 行，已截断，完整新模板见 {out}）")
     out.write_text(new, encoding="utf-8", newline="\n")
     print(f"\n[升级] 当前版本 {curver} → 新模板 {VERSION}")
-    print(f"[升级] 新模板已写入 {out.relative_to(root).as_posix()}；逐段核对后手动合并到 AGENTS.md"
+    print(f"[升级] 新模板已写入 {out}；逐段核对后手动合并到 AGENTS.md"
           f"（规范文件修改须经所有者确认），合并后删除该临时文件并提交。")
     if curver != "未知" and not curver.startswith(VERSION[:2]):
         print("[升级] 要点：结构表取代固定的 docs/code/tmp；新增 memory/MEMORY.md 项目记忆；"

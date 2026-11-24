@@ -1,6 +1,6 @@
 ---
 name: project-init
-description: 项目底线与规范生成器。当用户说"项目初始化、建个新项目、立规矩、规范 agent 行为、生成 AGENTS.md、接管旧项目、整理项目、规范升级、检查项目、项目是不是乱了"时使用，即使没明说"初始化"；agent 进入已初始化项目收工前也可触发自检。只立四条不可协商的底线——git 管理、AGENTS.md 唯一规范来源、三层留痕（memory/MEMORY.md 项目记忆 + memory/日期的项目日日志 + 每个正式文件的同名 .log.md，条目必须带模型 id）、正式产出无 AI 痕迹；其余全部交给项目自己声明。结构不搞一刀切：minimal / docs / software 三种预设，或用 --dirs 自定义目录，根目录文件也能登记。agent 入口文件默认一个都不预建，各 agent 首次进入时按 AGENTS.md 里的对照表自建自己的那一份。含 adopt 接管散乱项目（先出迁移建议，--apply 才动）、upgrade 规范模板升级（只出 diff 不覆盖）、check 只读巡检（--fix 修无争议项、--scan 批量）。
+description: 项目初始化与规范巡检器。当用户说“项目初始化、建个新项目、立规矩、生成 AGENTS.md、接管旧项目、整理项目、规范升级、检查项目、项目是不是乱了”时使用，即使没明说“初始化”；agent 进入已初始化项目收工前也可触发自检。只立四条不可协商的底线——git 管理、AGENTS.md 为唯一规范来源、三层留痕且日志条目必须带模型名、正式产出无 AI 痕迹；目录结构交给项目自己声明，提供 minimal / docs / software 三种预设与自定义目录，不预建 agent 入口文件。含 adopt 接管散乱项目、upgrade 模板升级、check 只读巡检（--fix 修无争议项、--scan 批量）。
 ---
 
 # project-init —— 立底线，不立模板
@@ -46,8 +46,8 @@ python "<本skill>/scripts/ensure_rule.py" --apply  # 写入
 | profile | 建的目录 | 适用 |
 |---------|----------|------|
 | `minimal`（默认） | 仅 `memory/` | 笔记、调研、单文件小工具、还没定型的项目 |
-| `docs` | `memory/ docs/ tmp/` | 文档/报告/论文/方案类项目 |
-| `software` | `memory/ docs/ code/ tmp/` + PRD/Design/TDD/开发进度 + `docs/features/` | 正经写代码的项目 |
+| `docs` | `memory/ docs/（含 `docs/assets/`）tmp/` | 文档/报告/论文/方案类项目 |
+| `software` | `memory/ docs/（含 `assets/`、`features/`）code/ tmp/` + PRD/Design/TDD/开发进度 | 正经写代码的项目 |
 
 都不合适就 `--dirs "assets:图片素材"` 追加，反复给几次即可；根目录文件（如 `index.html`）也能在结构表里登记一行。**拿不准就用 `minimal`**——目录随时能加，加完在结构表补一行职责即可。
 
@@ -84,7 +84,7 @@ python init_project.py "<目录>" --adopt --apply --model "..." # 执行无争�
 python init_project.py "<目录>" --upgrade
 ```
 
-只打印 diff 并把新模板写到 `tmp/AGENTS.new.md`，**不覆盖**——规范文件改不改由所有者定。会保留原有的项目名、类型与结构表。1.x 老项目（无结构表）按实际存在的 docs/code/tmp 推断后升级。
+只打印 diff 并把新模板写到 `tmp/AGENTS.new.md`（结构表未登记 `tmp/` 时写系统临时目录，不凭空造目录），**不覆盖**——规范文件改不改由所有者定。会保留原有的项目名、类型与结构表。1.x 老项目（无结构表）按实际存在的 docs/code/tmp 推断后升级。
 
 ### 场景四：巡检
 
@@ -99,7 +99,7 @@ python check_project.py --scan "<工作区根>" --depth 2   # 批量
 - **[E] 底线级**：不是 git 仓库；缺 `AGENTS.md`；缺 `memory/MEMORY.md` 或缺项目日日志；任一日志条目缺 `模型：`；正式文件缺同名 `.log.md`；版本副本增殖（`_v2`/`final`/`最终`）；命名硬伤（占位名、空格与特殊字符、`(1)` 副本）；正式产出 AI 痕迹；台账与功能文档状态不一致。有 E 退出码 1。
 - **[W] 建议**：结构表声明了却没建的目录；根目录出现未登记条目；文件名含日期；software 项目缺顶层文档；非 UTF-8；tmp 被 git 跟踪；未跟踪正式文件；日日志 14 天没更新。
 - **[I] 提示**：未提交变更；临时区积压；日日志超过 60 份。
-- **--fix 只做无争议的**：补声明过的目录、`MEMORY.md`、当日日日志、缺失的 `.log.md`、顶层文档与功能文档骨架（含各自日志）。AI 痕迹、版本副本、命名硬伤、状态冲突须人工。
+- **--fix 只做无争议的**：补声明过的目录、`MEMORY.md`、当日日日志、缺失的 `.log.md`、顶层文档与功能文档骨架（含各自日志）。命名违规的文件**不补日志**（先改名，否则等于给违规文件洗白）；AI 痕迹、版本副本、命名硬伤、状态冲突须人工。
 
 ## 初始化之后（触发本 skill 的 agent 必做）
 
@@ -127,6 +127,7 @@ python check_project.py --scan "<工作区根>" --depth 2   # 批量
 ## 自测
 
 ```bash
+# 以下按 Windows cmd 写；Git Bash 把 %TEMP% 换成 "$TEMP"，路径用正斜杠
 python scripts/init_project.py %TEMP%\pi-min --model T && python scripts/check_project.py %TEMP%\pi-min   # 应 0E 0W
 python scripts/init_project.py %TEMP%\pi-sw --profile software --model T                                 # 四份顶层文档 + 各自 .log.md
 python scripts/check_project.py %TEMP%\pi-sw --fix --model T                                             # 补记忆/日志

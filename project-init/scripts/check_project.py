@@ -211,6 +211,18 @@ def check_one_name(f: Path, root: Path) -> None:
         add("W", "命名不规范", rel, 0, "正式文件名含日期，时效应交给 git 与 .log.md；若日期属内容本身需在日志说明")
 
 
+def naming_hard_issue(f: Path) -> str | None:
+    """命名硬伤（副本/占位/特殊字符）；无则返回 None。--fix 据此拒给违规文件补日志。"""
+    bad = sorted({ch for ch in f.name if ch in BAD_NAME_CHARS})
+    if bad:
+        return "含空格/特殊字符 " + " ".join(repr(c) for c in bad)
+    if PLACEHOLDER_NAME.match(f.stem):
+        return "占位名"
+    if VERSIONISH.search(f.name) or DUPLICATE_NAME.search(f.stem):
+        return "版本副本"
+    return None
+
+
 def scan_names(root: Path, bases: list[Path], root_files: list[Path]) -> None:
     for base in bases:
         if not base.is_dir():
@@ -434,6 +446,10 @@ def fix_project(root: Path, model: str, rows: list[tuple[str, str, str]] | None,
                 continue
             if f.suffix.lower() in ORIGINAL_EXTS:
                 continue
+            reason = naming_hard_issue(f)
+            if reason:  # 先改名再补日志，否则会给违规文件洗白
+                actions.append(f"跳过 {f.relative_to(root).as_posix()}（命名违规：{reason}，须先改名）")
+                continue
             lg = f.parent / (f.stem + ".log.md")
             if not lg.exists():
                 lg.write_text(entry("建档", f"为 {f.name} 补建日志"), encoding="utf-8", newline="\n")
@@ -643,8 +659,9 @@ def main() -> int:
             report[str(p)] = snap
             c = {lv: sum(1 for f in snap if f["level"] == lv) for lv in "EWI"}
             if not args.json:
+                print(f"== [{i}/{len(projects)}] {p}  (E{c['E']} W{c['W']} I{c['I']}) ==")
                 print_findings(snap)
-                print(f"== [{i}/{len(projects)}] {p}  (E{c['E']} W{c['W']} I{c['I']}) ==\n")
+                print()
             for lv in totals:
                 totals[lv] += c[lv]
             any_e = any_e or c["E"] > 0
