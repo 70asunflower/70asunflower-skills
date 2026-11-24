@@ -174,6 +174,17 @@ def set_base_style(style, cn, en, size, bold=None):
     rfonts.set(qn('w:hAnsi'), en)
 
 
+def set_heading_color(style, hex_color='000000'):
+    """清除主题色，标题用纯黑：Word 内置 Heading 样式默认深蓝主题色，正式文档不适用。"""
+    rpr = style.element.get_or_add_rPr()
+    for tag in ('w:color', 'w:themeColor', 'w:themeShade', 'w:themeTint'):
+        for el in rpr.findall(qn(tag)):
+            rpr.remove(el)
+    color = OxmlElement('w:color')
+    color.set(qn('w:val'), hex_color)
+    rpr.append(color)
+
+
 def style_setup(doc):
     normal = doc.styles['Normal']
     set_base_style(normal, CN, EN, 12)
@@ -186,6 +197,7 @@ def style_setup(doc):
     for name, (cn, sz, bold) in HEADING_SPEC.items():
         st = doc.styles[name]
         set_base_style(st, cn, cn if cn in (HEI, FANG) else EN, sz, bold=bold)
+        set_heading_color(st)
         st.paragraph_format.space_before = Pt(6)
         st.paragraph_format.space_after = Pt(4)
         if name in ('List Bullet', 'List Number'):
@@ -196,6 +208,11 @@ def style_setup(doc):
 
 
 # ---------------- 标题层级映射 ----------------
+# --flat-chapters：章直接写在 ## 级（无"篇"层）的文档，
+# 按 ##→H1、###→H2、####→H3 顺移一级，使目录层级与章/节/小节语义一致。
+FLAT_LEVELS = False
+
+
 def _heading_style(md_level, text):
     """依据"篇/章/节/小节"语义（而非原文 # 数量）映射 Heading 级别。
 
@@ -209,6 +226,8 @@ def _heading_style(md_level, text):
     """
     global CUR_PARENT
     t = text.strip()
+    if FLAT_LEVELS and md_level >= 2:
+        return 'Heading %d' % min(md_level - 1, 5)
     if md_level <= 1:
         return 'Heading 1'
     if md_level == 2:
@@ -610,6 +629,8 @@ def add_page_break(doc):
 
 def add_header_footer(doc, title):
     sec = doc.sections[0]
+    # 封面（首页）不显示页眉页脚
+    sec.different_first_page_header_footer = True
     hp = sec.header.paragraphs[0]
     hp.text = ''
     hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -639,7 +660,12 @@ def main():
     ap.add_argument('--title', default=None, help='覆盖文档主标题（默认取第一个 # 标题）')
     ap.add_argument('--no-toc', action='store_true', help='不生成目录页')
     ap.add_argument('--no-header-footer', action='store_true', help='不生成页眉页脚')
+    ap.add_argument('--flat-chapters', action='store_true',
+                    help='章直接写在 ## 级（无"篇"层）的文档：##→H1、###→H2、####→H3')
     args = ap.parse_args()
+
+    global FLAT_LEVELS
+    FLAT_LEVELS = args.flat_chapters
 
     with open(args.source, encoding='utf-8') as f:
         lines = f.read().split('\n')
@@ -721,8 +747,9 @@ def main():
         vl = re.sub(r'\*\*', '', version_line).strip()
         # 版本行按 "｜" 拆成多行居中显示：避免一整条超长串（含作者/日期/性质）换行不美观
         info.extend(p.strip() for p in vl.split('｜') if p.strip())
-    # 版本行已含"日期"字样时不再自动补日期行，避免与版本行日期重复
-    if not any('日期' in it for it in info):
+    # 版本行或封面属性表已含"日期"时不再自动补日期行，避免重复
+    tbl_has_date = any('日期' in c for r in attr_tbl for c in r.split('|'))
+    if not any('日期' in it for it in info) and not tbl_has_date:
         info.append('日期：%d 年 %d 月' % (now.year, now.month))
     for it in info:
         ip = doc.add_paragraph()
@@ -733,9 +760,10 @@ def main():
         set_run_font(ri, cn=CN, en=EN, size=13)
     add_page_break(doc)
 
-    # ---- 摘要页（正确解析表格/段落）----
-    render_meta_block(doc, abstract_lines)
-    add_page_break(doc)
+    # ---- 摘要页（正确解析表格/段落；无摘要内容时不生成空页）----
+    if any(s.strip() and s.strip() != '---' for s in abstract_lines):
+        render_meta_block(doc, abstract_lines)
+        add_page_break(doc)
     if not args.no_toc:
         add_toc(doc)
         add_page_break(doc)

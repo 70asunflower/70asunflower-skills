@@ -13,8 +13,10 @@
 **用法**
 ```bash
 python convert_doc.py <source.md> <output.docx> \
-    [--title "文档主标题"] [--no-toc] [--no-header-footer]
+    [--title "文档主标题"] [--no-toc] [--no-header-footer] [--flat-chapters]
 ```
+
+`--flat-chapters`：章直接写在 `##` 级（无"篇"层）的文档用，`##`→H1、`###`→H2、`####`→H3。
 
 ### 1.1 文件顶部可调常量（改这里调整排版，不碰逻辑）
 
@@ -41,7 +43,9 @@ python convert_doc.py <source.md> <output.docx> \
 | `_fix_bullet_style(doc)` | 遍历 numbering XML，把 bullet 级别的 `lvlText` 改为 `•`(U+2022)，并**同步把 `rFonts` 从 `Symbol` 改为标准字体**（`EN`=Times New Roman, `CN`=宋体）。只改字符不改字体 → □ 方框；两者都改 → 正确渲染。 |
 | `add_runs(p, text, ...)` | **行内解析核心**：处理 `**加粗**`、`*斜体*`、`` `代码` ``、`[链接](url)`，并在非代码/非参考文献区把 `[n]` 上标化 |
 | `style_setup(doc)` | 初始化 Normal（宋体/12pt/1.5倍/首行缩进2字）与各标题样式 |
-| `_heading_style(md_level, text)` | **唯一文档专属函数**，见 1.3 |
+| `_heading_style(md_level, text)` | **唯一文档专属函数**，见 1.3；`FLAT_LEVELS`（`--flat-chapters`）开启时按 `#` 数量顺移一级 |
+| `set_heading_color(style)` | 清除主题色，标题样式设为纯黑（Word 内置 Heading 默认深蓝） |
+| `add_header_footer(doc, title)` | 页眉标题 + 页脚 PAGE/NUMPAGES；`different_first_page_header_footer=True`，封面不显示 |
 | `add_heading` | 调 `_heading_style` 取样式；遇"参考文献"标题置 `IN_REFERENCES=True`，遇下一个 Heading 1 置 False |
 | `add_table(tbl_lines)` | markdown 表格 → 真表格；首行表头加粗 + 浅蓝底纹；居中；列宽均分 |
 | `render_meta_block(mlines, center)` | 封面/摘要区解析：连续 `|` 行→真表格，其余→段落 |
