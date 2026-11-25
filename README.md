@@ -1,10 +1,10 @@
 # 70asunflower skills
 
 > 把做过的事、踩过的坑、验证过的流程，写成 agent 能直接调用的技能。
-> 一份内容，五个 agent 共用——不复制，不漂移。
+> 一份内容，十个 agent 共用——不复制，不漂移。
 
-![skills](https://img.shields.io/badge/skills-31-7cc4ff?style=flat-square)
-![agents](https://img.shields.io/badge/agents-5-8b7cff?style=flat-square)
+![skills](https://img.shields.io/badge/skills-33-7cc4ff?style=flat-square)
+![agents](https://img.shields.io/badge/agents-10-8b7cff?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-3f9d6b?style=flat-square)
 ![last commit](https://img.shields.io/github/last-commit/70asunflower/70asunflower-skills?style=flat-square&color=ffb454&label=last%20commit)
 
@@ -16,7 +16,7 @@
 
 | 技能 | 它解决什么 |
 |---|---|
-| [agent-skills-sync](./agent-skills-sync/) | 五个 agent 共享同一份技能，靠目录联结而不是复制。这个仓库的地基 |
+| [agent-skills-sync](./agent-skills-sync/) | 十个 agent 共享同一份技能，靠目录联结而不是复制。这个仓库的地基 |
 | [project-init](./project-init/) | 新建项目第一件事：立 git、立规范、立留痕，而不是先建目录写文件 |
 | [project-review](./project-review/) | 给项目打分：六维审查、透明扣分、按优先级给修复清单 |
 | [layoutfix](./layoutfix/) | 查矢量图里字压图、文字被盖、箭头悬空；还能起个界面用鼠标拖，改动落成可重放的清单 |
@@ -87,7 +87,7 @@ skills/
 
 之后 `status` / `link` / `doctor` 都会同时看这两个根，junction 分别指向各自所在的根，agent 侧完全无感——它看到的仍是一层平铺的技能目录。`gitignore` 命令只管 `hub`，`vendor` 根本不进仓库，也就不需要排除名单了。
 
-## 全部 31 个技能
+## 全部 33 个技能
 
 按用途分组。标 `personal` 的绑了个人路径 / 账号 / 登录态，别人装了要改配置；
 其余可以直接拿去用（个别技能含本机解释器路径，按需改一行）。

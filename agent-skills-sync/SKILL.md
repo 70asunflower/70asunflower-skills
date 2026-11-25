@@ -49,7 +49,7 @@ D:\Projects\agent\skills\
 
 **边界**：一台机器、用户级技能、你能控制所有 agent 的目录布局。多机、团队、项目级技能都要换方案。
 
-**当前状态（2026-11-13）**：workbuddy / workbuddy-ai / codex / zcode / dsh / qoder / qoder-intl / 豆包 八渠道全 junction（71/71，豆包 2026-11-13 接入）；antigravity 走声明式直挂；claude / gemini 已注册但 skills 目录不存在，尚未接入。`skillsync.py doctor` 问题数 0。junction 拓扑与权属细则见主记忆 `skills-junction-architecture`。
+**当前状态（2026-11-25）**：workbuddy / workbuddy-ai / codex / zcode / dsh / qoder / qoder-intl / 豆包 / claude / gemini 十渠道全 junction（74/74，claude 与 gemini 2026-11-25 接入）；antigravity 走声明式直挂。`skillsync.py doctor` 问题数 0。junction 拓扑与权属细则见主记忆 `skills-junction-architecture`。
 
 ## 命令
 
@@ -121,6 +121,15 @@ git commit --no-verify                          # 临时跳过
 
 **WorkBuddy 的指令通道不是 `AGENTS.md`**：它读的是记忆文件——国内版 `~/.workbuddy/MEMORY.md`、
 海外版 `~/.workbuddy-ai/user-<id>/MEMORY.md`，由 `rules --apply` 写入同一个规则区块。
+
+**Claude Code 的技能清单有预算上限，超了会被截断**：清单按上下文窗口的百分比分配字符预算
+（`skillListingBudgetFraction` 默认 `0.01`，另有单条上限 `skillListingMaxDescChars` 默认 1536）。
+注意预算是**按整个上下文池算的，不是按 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` 那个数**：
+本机设了 1M，但实测截断点在 **24.6k 字符**，反推池子约 2.5M。74 个技能描述合计 2.7 万字符，刚好压线。
+症状是列表里靠后的技能**只剩名字没有描述**（本次从 video-shotcraft / visual-diagrams 起全被截）。
+这不是技能坏了：frontmatter 逐个 YAML 解析 74/74 通过，`lint_skills.py` 也是 0 error。
+正确处理是调 `~/.claude/settings.json` 的两个值（本机设为 `1536` 与 `0.04`，余量到约 10 万字符），
+**不要去改技能描述、也不要删技能**来迁就它。
 
 **dsh 的两条通道**：技能读 `~/.dsh/skills`（rank 400，junction 热生效，新增技能下一轮对话即可见）；规则读 `~/.dsh/AGENTS.md`。**不要同时写 `~/.agents/AGENTS.md`**——dsh 的全局指令链是 `~/.dsh/AGENTS.md` → `~/.agents/AGENTS.md` → 项目链，两处都写等于区块重复注入。
 
