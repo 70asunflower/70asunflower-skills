@@ -10,12 +10,16 @@ metadata:
   related_skills:
     - academic-paper
     - paper
+    - paper-review
+    - paper-slides
 ---
 
 # paper-figures — 学术论文图表与海报生产（统一入口）
 
 本技能提炼自 Nature/Science/Cell 顶刊标准、IEEE 旗舰期刊实战、Origin 直通管线，以及会议易拉宝（60cm × 160cm）双轨高保真排版全流程经验。
 **第 0 步永远是路由**；本技能下沉了全流程共享的底层标准（0 度水平文字、PPTX 原生矢量引擎、色盲安全质检、标点避头尾禁则、数据诚信契约），向上赋能五大专业业务管线。
+
+论文系列：读 `paper-reading` → 写 `paper` → 图 `paper-figures`（本技能）→ 审 `paper-review` → 汇报 `paper-slides`。
 
 ---
 

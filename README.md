@@ -92,15 +92,17 @@ skills/
 按用途分组。标 `personal` 的绑了个人路径 / 账号 / 登录态，别人装了要改配置；
 其余可以直接拿去用（个别技能含本机解释器路径，按需改一行）。
 
-### 学术与论文 — 写、审、画图、调研报告
+### 论文系列 — 读、写、图、审、汇报
+
+一条论文流水线，按阶段调用。`paper-reading` 在 vendor，其余四个在 hub，统一 `paper-*` 命名。
 
 | 技能 | 说明 |
 |---|---|
-| [paper](./paper/) | 工程论文写作：六个可执行模式（audit / rewrite / causal-chain / forensic / cite-lint / budget-control）+ 十项铁律 + 反模式库 + IEEE 会议模板 + 引用升序与投稿打包脚本；审阅归 paper-review、画图归 paper-figures |
-| [paper-review](./paper-review/) | LaTeX/IEEEtran 论文投稿前审阅与修改：本机编译环境、静态健康、句级审阅、术语与引用、图表与陈述强度一致性 |
-| [paper-figures](./paper-figures/) | 学术图表统一入口：matplotlib 投稿矢量图 / Origin 可编辑直通 / python-pptx 示意图三条管线按用途路由；含期刊海报与图文摘要模板、色盲安全检查、视觉一致性校验 |
-| [academic-slides](./academic-slides/) | 国际学术会议（IEEE/ACM/顶刊）汇报 PPT 与逐词讲稿制作：反 AI 配色、极端文字压缩（粗体标签+短结论）、大会级大字号、满版网格卡片与单色学术图标、python-pptx 生成与无头 COM 渲染质检闭环 |
-| [deep-research-report-pipeline](./deep-research-report-pipeline/) | 工程决策类深度调研报告流水线：全网调研 → 分章撰写 → 独立审稿（数字比对 + 独立重算）→ 跨章对齐 → 语言优化 → 整合交付 |
+| [paper](./paper/) | 写：六个可执行模式（audit / rewrite / causal-chain / forensic / cite-lint / budget-control）+ 写作与改稿轨道 + 十项铁律 + 反模式库 + IEEE 模板 + 引用升序与投稿打包脚本 |
+| [paper-review](./paper-review/) | 审：投稿前审阅单轨——本机编译环境、LaTeX 静态健康、句级审阅、术语与引用核对、图表与陈述强度一致性；写作与改稿归 paper |
+| [paper-figures](./paper-figures/) | 图：学术图表统一入口——matplotlib 投稿矢量图 / Origin 可编辑直通 / python-pptx 示意图三条管线；含期刊海报与图文摘要模板、色盲安全检查、视觉一致性校验 |
+| [paper-slides](./paper-slides/) | 汇报：国际学术会议（IEEE/ACM/顶刊）PPT 与逐词讲稿制作——反 AI 配色、极端文字压缩、大会级大字号、满版网格卡片、python-pptx 生成与无头 COM 渲染质检闭环 |
+| [deep-research-report-pipeline](./deep-research-report-pipeline/) | 调研：工程决策类深度调研报告流水线——全网调研 → 分章撰写 → 独立审稿（数字比对 + 独立重算）→ 跨章对齐 → 语言优化 → 整合交付 |
 
 ### 图与视觉 — 把内容做成图、检查图有没有毛病
 

@@ -1,18 +1,22 @@
 ---
-name: academic-slides
+name: paper-slides
 description: "国际学术会议（IEEE/ACM/CCF/顶刊）汇报 PPT 与逐词讲稿端到端制作技能：严格事实闭环（零脑补星座/发射计划/未提及实体）、去 AI 蓝绿配色（牛津深蓝+纯白+炭黑+石板灰）、极端文字提炼（粗体标签+3-7词结论）、大会级大字号（正文12-14pt）、满版网格卡片与单色学术图标、python-pptx 参数化生成、PowerPoint COM 无头全量高清质检渲染、精准对齐时长的逐词讲稿与交互式 HTML 提词器。Triggers: 会议汇报, 会议PPT, 学术PPT, 论文PPT, 答辩PPT, 做汇报PPT, conference slides, presentation deck, oral presentation, 8分钟汇报."
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
+  last_updated: "2026-11-26"
   status: active
   related_skills:
-    - paper-figures
     - paper
+    - paper-figures
+    - paper-review
     - visual-diagrams
 ---
 
-# academic-slides — 国际学术会议汇报 PPT 与逐词讲稿制作
+# paper-slides — 国际学术会议汇报 PPT 与逐词讲稿制作
 
 本技能适用于各类国际高水平学术会议（IEEE、ACM、USENIX、CCF 等）及学术期刊口头汇报的 PPT 演示文稿生成与英文/中文演讲讲稿撰写。
+
+论文系列：读 `paper-reading` → 写 `paper` → 图 `paper-figures` → 审 `paper-review` → 汇报 `paper-slides`（本技能）。
 
 ---
 
