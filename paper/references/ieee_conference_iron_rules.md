@@ -2,17 +2,21 @@
 
 This guide documents the empirical engineering standards, academic rigor requirements, and submission best practices established during the drafting and refinement of space-borne edge computing and radiation reliability papers for IEEE conferences (e.g., IEEE Satellite, IEEE TNS, IEEE Aero, etc.).
 
+## Contents
+
+- Part 1: The 12 Universal Iron Rules
+  - Rules 1–4: citations / page ceiling / telemetry fingerprinting / elimination framework
+  - Rules 5–8: cold-power-cycle constraint / hedging / tone / captions
+  - Rules 9–12: bilingual sync / vector figures / citation source of truth / packaging
+- Part 2: Pre-Flight Submission Checklist
+
 ---
 
 ## Part 1: The 12 Universal Iron Rules
 
 ### Rule 1: Strict Monotonic Ascending Citations
-* **Principle**: In the manuscript body, reference markers must appear strictly in numerical ascending order: `[1]`, `[2]`, `[3]`, ..., `[N]`.
-* **Prohibited**:
-  - Out-of-order first appearances (e.g., citing `[5]` before `[3]`).
-  - Orphan references (listed in bibliography or checklist but never cited in body).
-  - Inverted citation clusters (e.g., `[4], [2]` instead of `[2], [4]`).
-* **Enforcement**: Run `python scripts/check_monotonic_citations.py` before every major revision and submission.
+* **Rule**: Canonical statement and rationale: `references/iron_rules.md` Rule 6.
+* **Enforcement**: Citations must be strictly ascending with zero orphans; run `python scripts/check_monotonic_citations.py --tex paper.tex --checklist _文献回填清单.md` before every submission.
 
 ### Rule 2: Strict Page Ceiling & Balance Control
 * **Principle**: If the conference sets a 6-page limit (including references), the paper must fit completely inside 6 pages. Exceeding by even 1 line onto page 7 will cause desk rejection.
