@@ -9,7 +9,7 @@ import json, os, re, sys, urllib.request
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-CONF = Path(os.environ.get("SIYUAN_CONF", r"D:\MyData\Warehouse\siyuan-backup\conf\conf.json"))
+CONF = Path(os.environ.get("SIYUAN_CONF", r"D:\MyData\siyuan-backup\conf\conf.json"))
 
 
 def load_connection():
