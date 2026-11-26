@@ -6,7 +6,7 @@ metadata:
   status: active
   related_skills:
     - paper-figures
-    - paper-writing
+    - paper
     - visual-diagrams
 ---
 

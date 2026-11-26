@@ -1,9 +1,9 @@
 ---
-name: paper-writing
+name: paper
 description: "工程类学术论文的写作与打磨：从故事线、大纲、初稿，到引用校验、版面预算、投稿打包。六个可执行模式——audit（严苛审查）、rewrite（精修替换）、causal-chain（物理因果链补齐）、forensic（三维正交排除归因）、cite-lint（引用升序自检）、budget-control（双栏页数预算剪裁）。含十项工程写作铁律、反模式库、IEEE 会议模板与投稿清单。Triggers: 写论文, 起草论文, 论文初稿, 论文结构, 改论文, 润色论文, 论文修改意见, 因果链, 归因分析, 引用升序, 页数超了, 版面预算, 投稿打包, IEEE paper, engineering paper."
 ---
 
-# paper-writing：工程论文写作
+# paper：工程论文写作
 
 面向 IEEE Transactions / 旗舰会议 / 期刊的工程类论文（实验系统、硬件失效、辐射效应、嵌入式计算、航空航天）。
 

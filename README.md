@@ -21,7 +21,7 @@
 | [project-review](./project-review/) | 给项目打分：六维审查、透明扣分、按优先级给修复清单 |
 | [layoutfix](./layoutfix/) | 查矢量图里字压图、文字被盖、箭头悬空；还能起个界面用鼠标拖，改动落成可重放的清单 |
 | [snap](./snap/) | 一条命令截图/体检/像素对比，零依赖。交付前确认页面真的没坏 |
-| [paper-writing](./paper-writing/) | 工程论文写作的六个可执行模式：audit / rewrite / causal-chain / forensic / cite-lint / budget-control |
+| [paper](./paper/) | 工程论文写作的六个可执行模式：audit / rewrite / causal-chain / forensic / cite-lint / budget-control |
 
 ## 为什么是「一份文件」而不是「每个 agent 一份」
 
@@ -96,7 +96,7 @@ skills/
 
 | 技能 | 说明 |
 |---|---|
-| [paper-writing](./paper-writing/) | 工程论文写作：六个可执行模式（audit / rewrite / causal-chain / forensic / cite-lint / budget-control）+ 十项铁律 + 反模式库 + IEEE 会议模板 + 引用升序与投稿打包脚本；审阅归 paper-review、画图归 paper-figures |
+| [paper](./paper/) | 工程论文写作：六个可执行模式（audit / rewrite / causal-chain / forensic / cite-lint / budget-control）+ 十项铁律 + 反模式库 + IEEE 会议模板 + 引用升序与投稿打包脚本；审阅归 paper-review、画图归 paper-figures |
 | [paper-review](./paper-review/) | LaTeX/IEEEtran 论文投稿前审阅与修改：本机编译环境、静态健康、句级审阅、术语与引用、图表与陈述强度一致性 |
 | [paper-figures](./paper-figures/) | 学术图表统一入口：matplotlib 投稿矢量图 / Origin 可编辑直通 / python-pptx 示意图三条管线按用途路由；含期刊海报与图文摘要模板、色盲安全检查、视觉一致性校验 |
 | [academic-slides](./academic-slides/) | 国际学术会议（IEEE/ACM/顶刊）汇报 PPT 与逐词讲稿制作：反 AI 配色、极端文字压缩（粗体标签+短结论）、大会级大字号、满版网格卡片与单色学术图标、python-pptx 生成与无头 COM 渲染质检闭环 |
