@@ -4,10 +4,9 @@
 
 ## 一、单调引用（避免 desk reject）
 
-正文里的引用必须**严格升序**出现：`[1]` `[2]` `[3]` … `[N]`。
+正文引用必须**严格升序、无孤儿**；规则本体与双轨引文配置见 `references/iron_rules.md` 铁律 6。
 
-- 不允许跳号：还没出现 `[4]` 就先引了 `[7]`
-- 参考文献表里**不能有孤儿**：列了但正文没引
+- 每次改完正文就跑检查，不要等投稿前——后期插入一条会让后面全部错位
 - 中英文稿都要维护一份回填清单，模板 `templates/literature_checklist_template.md`
 
 ```bash
@@ -49,8 +48,15 @@ python scripts/convert_figures.py --input-dir figures/ --dpi 300
 - **自证新鲜**：确认提交的 PDF 确实是**当前源码**编出来的（字体、`.bbl`、图版本都要对）
 
 ```bash
+# 只打 zip
 python scripts/sync_mirror_and_pack.py --src . --out submission.zip
+
+# 同时镜像到第二个目录（本地 + Overleaf）
+python scripts/sync_mirror_and_pack.py --src . --mirror <镜像目录> --out submission.zip
 ```
+
+默认自动收集 `*.tex` / `*.bib` / `*.cls` / `*.bst` 与 `figures/` 下的图，编译中间产物永不入包；
+要精确控制清单用 `--files`。
 
 ## 投稿前清单
 

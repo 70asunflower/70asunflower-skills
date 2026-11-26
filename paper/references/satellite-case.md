@@ -7,6 +7,14 @@ A standardized, highly repeatable end-to-end pipeline and agent skill for author
 
 This skill directly encapsulates the rigorous methodological workflow developed for top-tier IEEE aerospace and computing venues (such as IEEE Satellite, IEEE Transactions on Aerospace and Electronic Systems, IEEE TNS, and IEEE Aero).
 
+## Contents
+
+- 1. Pipeline Overview & Lifecycle Stages
+- 2. The 8 Operational Execution Phases（Phase 1–8）
+- 3. Directory Layout of the Skill
+- 4. Quick Execution Commands
+- 5. Reviewer-Facing Defense Checklist
+
 ---
 
 ## 1. Pipeline Overview & Lifecycle Stages
@@ -86,7 +94,7 @@ flowchart TD
   python scripts/sync_mirror_and_pack.py \
     --src "d:/Project/workspace/ky" \
     --mirror "D:/MyData/ZL/论文/2026 International Conference on Satellite Computing (Satellite)" \
-    --zip "satellite_paper_submission.zip"
+    --out "satellite_paper_submission.zip"
   ```
 
 ---
@@ -117,7 +125,7 @@ satellite-computing-paper-pipeline/
 | :--- | :--- |
 | **Verify Citation Ordering** | `python scripts/check_monotonic_citations.py -t paper.tex -c _文献回填清单.md` |
 | **Rasterize Vector Figures** | `python scripts/convert_figures.py -d ./figures` |
-| **Sync Mirror & Package Zip** | `python scripts/sync_mirror_and_pack.py -s . -m "<MirrorPath>" -z submission.zip` |
+| **Sync Mirror & Package Zip** | `python scripts/sync_mirror_and_pack.py --src . --mirror "<MirrorPath>" --out submission.zip` |
 
 ---
 

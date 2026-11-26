@@ -2,74 +2,111 @@
 # -*- coding: utf-8 -*-
 """
 sync_mirror_and_pack.py
-Automates dual-directory hot mirroring and Overleaf-ready LaTeX submission packaging.
+Mirror a manuscript tree and build a clean submission zip.
+
+Default file set (auto-collected):
+  - *.tex / *.bib / *.cls / *.bst anywhere in the tree
+  - figure assets (pdf/png/eps/jpg/jpeg/svg) under figures/
+Compiler junk (*.aux, *.log, *.out, *.bbl, *.blg, *.synctex.gz, ...) is never included.
+Use --files to override the auto selection.
 """
 
+import argparse
 import os
 import shutil
+import sys
 import zipfile
-import argparse
 
-def sync_and_pack(src_dir, mirror_dir, files_to_sync, files_to_pack, zip_name='manuscript_latex.zip'):
-    print(f"[*] Source directory: {src_dir}")
-    print(f"[*] Mirror directory: {mirror_dir}")
-    
-    # 1. Hot Mirroring
-    if os.path.exists(mirror_dir):
-        for item in files_to_sync:
-            src_path = os.path.join(src_dir, item)
-            dst_path = os.path.join(mirror_dir, item)
-            if os.path.exists(src_path):
-                dst_parent = os.path.dirname(dst_path)
-                if dst_parent and not os.path.exists(dst_parent):
-                    os.makedirs(dst_parent, exist_ok=True)
-                if os.path.isfile(src_path):
-                    shutil.copy2(src_path, dst_path)
-                    print(f"  [+] Synced file: {item} -> {dst_path}")
-                elif os.path.isdir(src_path):
-                    shutil.copytree(src_path, dst_path, dirs_exist_ok=True)
-                    print(f"  [+] Synced dir:  {item} -> {dst_path}")
-    else:
-        print(f"[!] Warning: Mirror directory does not exist: {mirror_dir}")
+JUNK_SUFFIXES = (
+    ".aux", ".log", ".out", ".toc", ".fls", ".fdb_latexmk", ".blg", ".bbl",
+    ".nav", ".snm", ".vrb", ".synctex.gz",
+)
+SOURCE_EXTS = {".tex", ".bib", ".cls", ".bst"}
+FIGURE_EXTS = {".pdf", ".png", ".eps", ".jpg", ".jpeg", ".svg"}
 
-    # 2. Package Zip
-    for target in [src_dir, mirror_dir]:
-        if os.path.exists(target):
-            out_zip = os.path.join(target, zip_name)
-            with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
-                for f in files_to_pack:
-                    p = os.path.join(src_dir, f)
-                    if os.path.exists(p):
-                        zf.write(p, arcname=f)
-                        print(f"  [ZIP] Added {f} to {out_zip}")
-                    else:
-                        print(f"  [!] Missing file to pack: {p}")
-            print(f"[SUCCESS] Packaged: {out_zip} ({os.path.getsize(out_zip)} bytes)")
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description="Sync files to mirror directory and package manuscript zip.")
-    parser.add_argument("--src", default=".", help="Source working directory")
-    parser.add_argument("--mirror", required=True, help="Target mirror directory")
-    parser.add_argument("--zip-name", default="manuscript_latex.zip", help="Output zip filename")
+def is_junk(name):
+    return name.startswith(".") or name.lower().endswith(JUNK_SUFFIXES)
+
+
+def collect(src):
+    files = []
+    for root, dirs, names in os.walk(src):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for name in sorted(names):
+            if is_junk(name):
+                continue
+            path = os.path.join(root, name)
+            rel = os.path.relpath(path, src).replace("\\", "/")
+            ext = os.path.splitext(name)[1].lower()
+            if ext in SOURCE_EXTS:
+                files.append(rel)
+            elif ext in FIGURE_EXTS and rel.startswith("figures/"):
+                files.append(rel)
+    return files
+
+
+def expand_explicit(src, items):
+    files = []
+    for item in items:
+        path = os.path.join(src, item)
+        if os.path.isdir(path):
+            for root, _, names in os.walk(path):
+                for name in names:
+                    if not is_junk(name):
+                        rel = os.path.relpath(os.path.join(root, name), src)
+                        files.append(rel.replace("\\", "/"))
+        elif os.path.isfile(path):
+            files.append(os.path.relpath(path, src).replace("\\", "/"))
+        else:
+            print(f"[!] Skipped (not found): {item}")
+    return sorted(set(files))
+
+
+def mirror_files(src, mirror, files):
+    for rel in files:
+        dst = os.path.join(mirror, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(os.path.join(src, rel), dst)
+    print(f"[OK] Mirrored {len(files)} files -> {mirror}")
+
+
+def pack_zip(src, out_path, files):
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel in files:
+            zf.write(os.path.join(src, rel), arcname=rel)
+    print(f"[OK] Packaged {len(files)} files -> {out_path} ({os.path.getsize(out_path)} bytes)")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Mirror manuscript files and build a clean submission zip."
+    )
+    parser.add_argument("--src", default=".", help="Manuscript working directory (default: .)")
+    parser.add_argument("--mirror", default=None, help="Optional second directory to mirror the same files into")
+    parser.add_argument("--out", default="submission.zip", help="Output zip path (default: submission.zip under --src)")
+    parser.add_argument("--files", nargs="*", default=None,
+                        help="Explicit files/directories to include; overrides auto-collection")
     args = parser.parse_args()
 
-    default_sync = [
-        'paper_satellite2026.tex',
-        'paper_satellite2026_zh.tex',
-        '论文初稿_IEEE_Satellite2026_中文.md',
-        '_文献回填清单.md',
-        'figures'
-    ]
+    src = os.path.abspath(args.src)
+    if not os.path.isdir(src):
+        print(f"[ERROR] Source directory not found: {src}")
+        return 2
 
-    default_pack = [
-        'paper_satellite2026.tex',
-        'paper_satellite2026_zh.tex',
-        'figures/fig1_composite_setup.pdf',
-        'figures/fig3_meter_timeline.pdf',
-        'figures/fig4_elimination_tree.pdf',
-        'figures/fig1_composite_setup.png',
-        'figures/fig3_meter_timeline.png',
-        'figures/fig4_elimination_tree.png'
-    ]
+    files = expand_explicit(src, args.files) if args.files else collect(src)
+    if not files:
+        print("[ERROR] No files to package. Check --src or pass --files.")
+        return 2
 
-    sync_and_pack(args.src, args.mirror, default_sync, default_pack, args.zip_name)
+    if args.mirror:
+        mirror_files(src, os.path.abspath(args.mirror), files)
+
+    out_path = args.out if os.path.isabs(args.out) else os.path.join(src, args.out)
+    pack_zip(src, out_path, files)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
