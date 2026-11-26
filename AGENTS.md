@@ -93,13 +93,19 @@ python scripts/skillsync.py doctor          # 必须回到「问题数: 0」
 - **引用必须存在**：正文里写 `scripts/x.py`、`references/y.md` 就必须真有这个文件；
   有 `scripts/` 目录就必须在正文里说怎么用
 
-四条建议（warning）：
+六条建议（warning，对齐 Anthropic 官方 best practices）：
 
-- SKILL.md 超 300 行 → 细节拆到 `references/` 或 `scripts/`
+- SKILL.md 超 300 行 → 细节拆到 `references/` 或 `scripts/`（官方上限 500 行，这里提前预警）
 - 目录里不留 `__pycache__` / `.DS_Store`
 - description 或正文里要有一句「何时用」（`Triggers:` 或「何时使用」段），否则路由不准
 - **`references/` 和 `templates/` 里每个文件都要在正文提到**——写了没人读等于白放。
   `scripts/` 不查，因为脚本可以是内部实现（被别的脚本或 `.cmd` 间接调用）
+- **references 保持一层深度**：参考文件里不要内链到别的 md——嵌套读取时 agent 可能只做
+  `head -100` 预览，拿到残缺信息；细节直接写进来，或移到 SKILL.md
+- **超过 100 行的参考文件顶部放 `## Contents`**：长文件被预览时也看得到全貌
+
+lint 只判机械可判定的项；**术语一致靠人工审**：同一个东西从头到尾用一个词
+（别混用 API endpoint / URL / API route），改完顺手 grep 一遍。
 
 ## 提交署名：用当前模型名
 

@@ -25,6 +25,8 @@
       （description 里写了 Triggers/触发词，或正文有「何时使用」段，都算合格）
   W5  「何时用/Triggers」标记落在 description 第 250 字之后
       （ZCode 呈现 description 时截到 ~250 字符，窗口外的触发句模型看不到）
+  W6  references/、templates/ 里的 md 内链到别的 md（references 须一层深度）
+  W7  references/、templates/ 里超过 100 行的 md 顶部没有目录
 
 退出码：0 无 error；1 有 error；--strict 下 warning 也算失败。
 """
@@ -43,6 +45,10 @@ WHEN_RE = re.compile(r"何时使用|when to use|使用场景|触发条件|什么
 # description 里带这些标记，等于已经写清楚了「何时用」
 TRIGGER_RE = re.compile(r"trigger|触发|当用户|use (this|it)( skill)?\s+when|use when|whenever|适用于|用于", re.I)
 REF_RE = re.compile(r"`((?:scripts|references|templates|assets|examples|locales)/[^`\s]+)`")
+# 官方 best practices：references 保持一层深度；>100 行的参考文件顶部放目录
+MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+TOC_RE = re.compile(r"^#{1,4}\s*(contents|table of contents|toc|目录|大纲|索引)\b", re.I | re.M)
+REF_MAX_LINES = 100
 JUNK = {"__pycache__", ".DS_Store", "node_modules", ".pytest_cache", ".venv", "Thumbs.db"}
 
 
@@ -134,20 +140,41 @@ def check_skill(d: pathlib.Path) -> tuple[list[str], list[str]]:
     if not WHEN_RE.search(text) and not TRIGGER_RE.search(desc):
         warns.append("W3 description 和正文都没写「何时用」，触发准确率会低")
 
-    # W4：只查 references/ 和 templates/，不查 scripts/。
+    # W4/W6/W7：只查 references/ 和 templates/，不查 scripts/。
     # 脚本可以是内部实现（被别的脚本调用，或只由某个 .cmd 间接调用），
     # 正文不提是正常的；但参考文档和模板写了没人读，就是白放。
+    # 官方 best practices 另外要求：references 一层深度、长参考文件顶部放目录。
     for sub in ("references", "templates"):
-        d = d / sub
-        if not d.is_dir():
+        subdir = d / sub
+        if not subdir.is_dir():
             continue
-        for f in sorted(d.rglob("*")):
+        for f in sorted(subdir.rglob("*")):
             if not f.is_file() or f.name.startswith("."):
                 continue
-            rel = str(f.relative_to(d.parent)).replace("\\", "/")
-            if rel in text or f.name in text:
+            rel = str(f.relative_to(d)).replace("\\", "/")
+            if rel not in text and f.name not in text:
+                warns.append(f"W4 `{rel}` 存在但正文没提，agent 不会去读")
+            if f.suffix.lower() != ".md":
                 continue
-            warns.append(f"W4 `{rel}` 存在但正文没提，agent 不会去读")
+            body = f.read_text(encoding="utf-8", errors="replace")
+            # W6：参考文件里再链到别的 md 会形成二级引用，
+            # Claude 嵌套读取时可能只做 head -100 预览，拿到残缺信息。
+            for m in MD_LINK_RE.finditer(body):
+                target = m.group(1).split("#")[0].strip().strip("<>").split(" ")[0]
+                if not target.lower().endswith(".md"):
+                    continue
+                if pathlib.PurePosixPath(target).name.lower() == "skill.md":
+                    continue  # 指回主文件不算嵌套
+                warns.append(
+                    f"W6 `{rel}` 内链 `{target}`——references 须一层深度，"
+                    "把细节直接写进来或移到 SKILL.md"
+                )
+            # W7：长参考文件预览时看不到全貌，顶部目录让 agent 知道有哪些章节。
+            n = len(body.splitlines())
+            if n > REF_MAX_LINES and not TOC_RE.search("\n".join(body.splitlines()[:40])):
+                warns.append(
+                    f"W7 `{rel}` {n} 行但顶部无目录——超过 {REF_MAX_LINES} 行加 `## Contents`"
+                )
 
     return errs, warns
 
