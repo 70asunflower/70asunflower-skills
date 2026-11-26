@@ -1,6 +1,6 @@
 ---
 name: paper
-description: "工程类学术论文的写作与打磨：从故事线、大纲、初稿，到引用校验、版面预算、投稿打包。六个可执行模式——audit（严苛审查）、rewrite（精修替换）、causal-chain（物理因果链补齐）、forensic（三维正交排除归因）、cite-lint（引用升序自检）、budget-control（双栏页数预算剪裁）。含十项工程写作铁律、反模式库、IEEE 会议模板与投稿清单。Triggers: 写论文, 起草论文, 论文初稿, 论文结构, 改论文, 润色论文, 论文修改意见, 因果链, 归因分析, 引用升序, 页数超了, 版面预算, 投稿打包, IEEE paper, engineering paper."
+description: "工程类学术论文的写作与打磨：从故事线、大纲、初稿，到引用核查（原件 + 题录 + 支撑性判定）、版面预算、投稿打包。六个可执行模式——audit（严苛审查）、rewrite（精修替换）、causal-chain（物理因果链补齐）、forensic（三维正交排除归因）、cite-lint（引用升序自检）、budget-control（双栏页数预算剪裁）。含十项工程写作铁律、反模式库、参考文献核查包、IEEE 会议模板与投稿清单。Triggers: 写论文, 起草论文, 论文初稿, 论文结构, 改论文, 润色论文, 论文修改意见, 因果链, 归因分析, 引用升序, 参考文献核查, 文献核查, 页数超了, 版面预算, 投稿打包, IEEE paper, engineering paper."
 metadata:
   version: "1.1.0"
   last_updated: "2026-11-26"
@@ -37,8 +37,11 @@ metadata:
 3. **证据先于结论**：每个结论后面必须挂一个可核验的观测（数字、图表、引用）。
 4. **归因用排除法**：见 `references/causal_attribution.md`，模板
    `templates/elimination_framework_template.md`
-5. **引用与文献**：找范本/选刊用 `references/find-papers-by-venue.md`（按 venue + 主题查高被引论文）；
-   维护回填清单 `templates/literature_checklist_template.md`，跑 `scripts/check_monotonic_citations.py`
+5. **引用与文献**：找范本/选刊用 `references/find-papers-by-venue.md`（按 venue + 主题查高被引论文）。
+   每条引用都要过**核查包**（流程与产出物见 `references/reference_verification.md`）：题录多源核验、
+   原件留存或付费墙说明、正文支撑性判定（支持 / 部分支持 / 背景支持），清单用
+   `templates/literature_checklist_template.md`；编号升序跑 `scripts/check_monotonic_citations.py`。
+   没有核查记录的引用不算数。
 6. **版面预算**：`references/submission_packaging.md`，IEEE 模板
    `templates/paper_en_ieee_template.tex`、`templates/paper_zh_template.md`
 7. **图**：矢量 PDF 进终稿，`scripts/convert_figures.py --dpi 300` 出预览
@@ -57,7 +60,7 @@ metadata:
 4. **逆向提纲**：每段首句连成实际大纲，对照目标大纲查缺、查多、查错位。
 5. **论断-证据对齐**：摘要与引言的每条论断挂图表 / 数字 / 引用；无证据的弱化或删除，实测与仿真分开表述。
 6. **对抗性自审**：以「想拒稿的审稿人」身份按五维评分，`needs new experiment` 不得用措辞掩盖。
-7. **引用必须真实**：Crossref + 官方源逐条核实，核不到就标「待核实」，不补想象条目。
+7. **引用必须真实**：按 `references/reference_verification.md` 逐条建核查记录（题录、原件、支撑性判定），核不到就标「待核实」，不补想象条目。
 
 审阅已完成的稿子（句级、术语、LaTeX 静态健康、版面）归 `paper-review`。
 
@@ -103,3 +106,4 @@ python scripts/sync_mirror_and_pack.py --src . --out submission.zip
 4. 页数在限制内吗
 5. 图是矢量、字体嵌入了吗
 6. 打包里没有中间文件吗
+7. 参考文献核查包齐全吗（每条引用有原件状态、题录核验与支撑性判定）

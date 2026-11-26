@@ -130,6 +130,10 @@ citation has an entry, and that no literal number appears in the body. Before ad
 compute where its first appearance would fall: inserting in the middle of the bibliography
 renumbers everything after it.
 
+Reality and claim support are accepted from the `paper` skill's reference verification package
+(original-file status, bibliographic check, support level); this step only covers numbering, order
+and one-to-one mapping.
+
 If a `.bib` file exists alongside a hand-written `thebibliography`, it is a second source of truth
 and will drift. Either delete it or rebuild it as an explicit mirror of the paper's list.
 

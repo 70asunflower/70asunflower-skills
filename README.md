@@ -98,7 +98,7 @@ skills/
 
 | 技能 | 说明 |
 |---|---|
-| [paper](./paper/) | 写：六个可执行模式（audit / rewrite / causal-chain / forensic / cite-lint / budget-control）+ 写作与改稿轨道 + 十项铁律 + 反模式库 + IEEE 模板 + 引用升序与投稿打包脚本 |
+| [paper](./paper/) | 写：六个可执行模式（audit / rewrite / causal-chain / forensic / cite-lint / budget-control）+ 写作与改稿轨道 + 十项铁律 + 反模式库 + 参考文献核查包（原件/题录/支撑性判定）+ IEEE 模板 + 引用升序与投稿打包脚本 |
 | [paper-review](./paper-review/) | 审：投稿前审阅单轨——本机编译环境、LaTeX 静态健康、句级审阅、术语与引用核对、图表与陈述强度一致性；写作与改稿归 paper |
 | [paper-figures](./paper-figures/) | 图：学术图表统一入口——matplotlib 投稿矢量图 / Origin 可编辑直通 / python-pptx 示意图三条管线；含期刊海报与图文摘要模板、色盲安全检查、视觉一致性校验 |
 | [paper-slides](./paper-slides/) | 汇报：国际学术会议（IEEE/ACM/顶刊）PPT 与逐词讲稿制作——反 AI 配色、极端文字压缩、大会级大字号、满版网格卡片、python-pptx 生成与无头 COM 渲染质检闭环 |
