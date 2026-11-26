@@ -1,25 +1,24 @@
 ---
 name: paper-review
-description: "LaTeX 论文投稿前的写作与审阅，尤重 IEEE / IEEEtran 会议论文。写作侧：定故事线、先大纲后成文、分节模板、段落角色与反向大纲、claim-evidence 对齐、五维对抗式自审、逐条核实引用是否真实存在。审阅侧：句级语法与逻辑、术语与缩写一致性、引用编号与参考文献完整性、图表编号与正文顺序、单位与冠词、LaTeX 静态健康（非 ASCII / 花括号 / \text{} 里的数学命令）、页数与版面、图内文字与正文冲突、以及「提交的 PDF 是否真由当前源码编出」。Triggers: 改论文, 审论文, 润色论文, 论文结构, 重写某节, 查引用, 检查 LaTeX, 编译不过, 页数超了, 图表编号, IEEEtran, proofread paper, review paper, revise paper, page limit, stale bbl."
+description: "LaTeX 论文投稿前审阅，尤重 IEEE / IEEEtran 会议论文。只审已完成稿：句级语法与逻辑、术语与缩写一致性、引用编号与参考文献完整性、图表编号与正文顺序、单位与冠词、LaTeX 静态健康（非 ASCII / 花括号 / \text{} 里的数学命令）、页数与版面、图内文字与正文冲突、「提交的 PDF 是否真由当前源码编出」，并把审阅结论落成最小修复后回归复验。初稿写作、改稿与故事线归 paper 技能；多席位模拟评审归 academic-paper-reviewer。Triggers: 审论文, 检查 LaTeX, 编译不过, 查引用, 参考文献核对, 图表编号, IEEEtran, proofread paper, review paper, page limit, stale bbl."
 ---
 
 # Paper Review
 
 ## Overview
 
-There are two halves to pre-submission work, and this skill covers both. **Review** a LaTeX paper the
-way a hostile but fair reviewer would, then fix what is fixable without touching the template: the
-failure modes that survive to submission are rarely typographical — a subject that does not match its
-predicate, an acronym defined at its third appearance, a figure numbered out of order, a reference
-list that silently renumbered, a build error caused by one math command in a text-mode argument, a
-claim with no evidence behind it. **Write and revise** with the same criteria used the other way round:
-to generate rather than to detect — pin the paper's story, outline before prose, draft section by
-section, then audit your own draft adversarially. Both halves share two hard constraints: every claim
-must map to evidence, and every citation must really exist.
+This skill does one thing: **review a finished LaTeX manuscript** the way a hostile but fair reviewer
+would, then fix what is fixable without touching the template. The failure modes that survive to
+submission are rarely typographical — a subject that does not match its predicate, an acronym defined
+at its third appearance, a figure numbered out of order, a reference list that silently renumbered, a
+build error caused by one math command in a text-mode argument, a claim with no evidence behind it.
+Two hard constraints run through every step: every claim must map to evidence, and every citation
+must really exist. Drafting, restructuring and story design belong to the `paper` skill; this skill
+does not ghost-write the body.
+
+论文系列：读 `paper-reading` → 写 `paper` → 图 `paper-figures` → 审 `paper-review`（本技能）→ 汇报 `paper-slides`。
 
 ## When to use
-
-Review track:
 
 - Review / audit / proofread a paper, or a section of one, before submission.
 - Answer "is this sentence right?", "what is the subject here?", "should this be `a` or `an`?".
@@ -30,22 +29,13 @@ Review track:
 - Confirm the submission-side facts before upload: review mode (anonymous or not), page limit,
   funding list, author-name style.
 
-Writing track:
-
-- Draft a paper, a section, or an abstract from notes, data or a rough draft.
-- Restructure a draft whose sections do not build on each other, or whose contribution is buried.
-- Rewrite a paragraph, an introduction, or a related-work section that reads as a list.
-- Map the claims in the abstract and introduction to the evidence actually in the paper.
-- Run an adversarial self-review before sending the draft to an advisor or a venue.
-- Verify that every reference is real, traceable and formatted consistently.
-
-Most real tasks use both tracks: write or revise in the writing track, then prove it in the review
-track. Say which one you are in before you start.
+For drafting, restructuring or story design, use the `paper` skill (`rewrite` / `audit` modes);
+this skill only reviews what already exists.
 
 **Boundary — 与 `academic-paper-reviewer` 的分工**：多席位模拟评审（4 卡片 + Devil's Advocate）、
-re-review/calibration 等评审流程归那个第三方技能；本技能是**投稿前自审 + 写作双轨**（带可执行
-检查脚本，claim-evidence 对齐与 LaTeX 静态健康是这里独有的）。"审论文"若指要出一版多视角评审
-意见 → 那边；要改稿、核引用、修编译 → 这里。
+re-review/calibration 等评审流程归那个第三方技能；本技能是**投稿前审阅单轨**（带可执行检查脚本，
+LaTeX 静态健康、版面目检与图内文字核对是这里独有的）。"审论文"若指要出一版多视角评审意见 → 那边；
+要起草、改稿或定故事线 → `paper` 技能。
 
 The paper is usually under version control with a companion `<name>.log.md` change log. Read the log
 first: it records earlier decisions and the reasons for them, including terms that must **not** be
@@ -310,68 +300,6 @@ checks never see them.
 
 Report these as a short table with what is confirmed and what is still open.
 
-## Writing and revising track
-
-Use these steps when the deliverable is prose rather than a defect list. Templates and rubrics live in
-`references/writing.md`; what follows is the order of operations.
-
-### Step W1 — Fix the story before the first sentence
-
-Answer five questions in writing: what task is solved, why prior approaches fall short (**the technical
-reason**, not "it is not accurate enough"), what the core challenge is, how the solution works in one
-sentence, and what the extra contributions are. Then choose the contribution type — new task / new
-metric / new technical challenge / new method / new finding — and do not change it mid-paper. A story
-settled late costs a rewrite of more than the introduction.
-
-### Step W2 — Mini-outline, 3–7 bullets
-
-One bullet = one claim plus the evidence that supports it. Only then expand into prose. Do not open
-with a naive baseline and then improve it; let the challenge appear first and present the method as the
-response to it.
-
-### Step W3 — Draft section by section, with roles
-
-Follow the templates in `references/writing.md` §3. Label each paragraph's role as you write —
-opening / challenge / method / advantage / evidence / limitation. A paragraph whose role cannot be
-named is either two paragraphs or none.
-
-### Step W4 — Reverse-outline the draft
-
-Copy each paragraph's first sentence into a list, compare that list against the intended outline, then
-check that the evidence inside each paragraph supports its own topic sentence. Paragraphs that do not
-map cleanly get revised or deleted. This is the fastest structural check available, and it works on
-someone else's draft too.
-
-### Step W5 — Claim-evidence alignment
-
-Extract every claim from the abstract and introduction into the table in `references/writing.md` §6:
-claim (verbatim) | evidence (which figure, number or citation) | supported or needs evidence.
-Assertive wording is allowed only for `supported`; anything resting on simulation alone must say so
-(measured and simulated results must never merge in prose); a claim with no evidence gets softened or
-cut. This step is what keeps a reviewer from finding an overclaim you would otherwise have shipped.
-
-### Step W6 — Adversarial self-review
-
-Read the paper as the reviewer who wants to reject it, and score five dimensions — contribution,
-clarity, experimental strength, evaluation completeness, soundness of the design (§7 of
-`references/writing.md`). Mark each one `pass / needs revision / needs new experiment`. Items needing a
-new experiment cannot be fixed with wording and must be reported to the author as such.
-
-### Step W7 — References must be real
-
-Never write a citation you cannot verify. Query the Crossref REST API
-(`https://api.crossref.org/works/<doi>` or `?query.bibliographic=...`) and publisher records
-(IEEE Xplore, ScienceDirect, SpringerLink, MDPI, AIAA, ESA ESCC, JEDEC) to verify every entry's
-complete author list, exact title, venue abbreviation, official volume/issue publication year
-(updating Early Access years once assigned to a volume), page range or electronic article number
-(`Art. no.`), conference location/month, and DOI. Mark anything you cannot confirm as `[待核实]` for
-the author rather than supplying a plausible-looking author or year. Formatting is then checked
-mechanically in Step 4.
-
-Output convention for this track: the 3–7 bullet outline first, then the revised text with each
-paragraph's role labelled, then the claim-evidence table, then a short self-check list covering
-clarity, flow, terminology, unsupported claims and missing evidence.
-
 ## Reporting format
 
 ```
@@ -436,8 +364,5 @@ and `.bib` / `IEEEtran.bst` silent formatting traps.
 - `references/latex-ieee.md` — layout arithmetic (including what a full-width float really costs),
   float placement behaviour, measuring a compiled PDF, template compliance, atomic
   submission-package rebuild, and the fixed sequence of actions for editing a paper.
-- `references/writing.md` — the writing/revising side: story checklist, mini-outline, section
-  templates (abstract / introduction / related work as a lineage / method by motivation-design-
-  advantage), paragraph roles, reverse outlining, the claim-evidence table, the five-dimension
-  self-review rubric, figures-as-content rules, register and wording rules, and the citation-reality
-  procedure. Read it before drafting or rewriting anything.
+- 写作侧细则（故事线、大纲、段落角色、论断-证据表、五维自审）归 `paper` 技能的
+  「写作与改稿轨道」；本技能只负责审阅与审阅驱动的修复。
