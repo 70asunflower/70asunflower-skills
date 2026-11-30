@@ -103,13 +103,19 @@ cap.text_frame.word_wrap = False
 cap.text_frame.paragraphs[0].font.size = Pt(8.5) if len(text) > 45 else Pt(9.5)
 ```
 
-### 3.3 改既有 deck 的四条硬规则
-1. **先备份**：`cp -p deck.pptx deck.pptx.bak_YYYYMMDD_HHMM`，报告里给出备份名。
-2. **`file_id` 会失效**：预览面板重开文件后旧 id 仍能被列出，但调用会报 `page_index N out of range [0, 0)`、`slide_get_info` 返回 `is_open:false / slide_count:0`。处理：`get_pool_status` 取新 id；刚 `open_file` 未加载完时 id 就是文件路径本身，稍后重查即可。**不要改参数反复试**。
-3. **`slide_set_text` 会清掉 run 级样式**（字号/粗体/颜色）。改完必须用 `slide_set_text_property` 按原值重设：`index=0, count=-1, bold/color/font_size/font_name`。
-4. **改文案前先量宽度**：用 Chrome `ctx.font='24px Arial'` + `measureText` 模拟折行。实测 215px 宽、18pt Arial ≈ 每行 20~21 字符，70px 高文本框只容 2 行；`Independent, complete reset design` 折 3 行（86px）已溢出卡片。
-
-改完必须读回校验：`slide_get_info`（页数、`is_dirty=False`）+ 逐形状 `slide_get_page_info` 文本。
+### 3.3 改既有 deck：`scripts/deck.py`
+手动敲 editor 命令容易出错，四条规则已经封进脚本（`page` 从 0 起，对用户说「第 10 页」要减 1）：
+```bash
+python scripts/deck.py id    --pptx DECK.pptx            # 现查 file_id，失效会自动重开
+python scripts/deck.py check --pptx DECK.pptx            # 页数 / 未保存 / 每页形状数
+python scripts/deck.py dump  --pptx DECK.pptx --page 9   # 形状 id、坐标、文本（读回校验）
+python scripts/deck.py notes --pptx DECK.pptx --page 9   # notes 逐行带行号
+python scripts/deck.py set   --pptx DECK.pptx --page 9 --shape 000187 --text "New label"
+python scripts/deck.py width --text "Independent, complete reset path" --px 215 --size 18
+```
+- `set` 自动沿用原 run 样式（`slide_set_text` 会清字号/粗体/颜色，脚本改用 `slide_set_text_property` 补回）、读回比对、存盘；超 2 行会由 `width` 提前拦下（退出码 2）。
+- `width` 用 Helvetica 度量（Arial 兼容）算折行，不需要 PIL/Chrome，与实测宽度一致（140/211px）。
+- 仍然要守两条：**先备份** `cp -p deck.pptx deck.pptx.bak_YYYYMMDD_HHMM`；`file_id` 报 `page_index N out of range [0, 0)` 时是旧 id 失效，别改参数硬试。
 
 ### 3.4 改一页要同步的六处
 1. 页内面板/卡片标题是否还概括得住新内容（内容一变，标题常常就过期：架构图换成三条措施后仍叫 "…Out-of-Band Supervisor" 就是错的）。
