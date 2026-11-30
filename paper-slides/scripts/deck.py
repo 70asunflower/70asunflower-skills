@@ -192,8 +192,8 @@ def cmd_set(ed: Editor, a) -> None:
     print(f"OK  {a.shape}  {got!r}")
     print(f"    样式 {b.get('font_size')}pt bold={b.get('bold')} {b.get('color')} {b.get('font_name')}")
     if not a.no_save:
-        res = ed.call("save_file", {"file_id": fid}, tolerant=True)
-        print("    已保存" if "_raw" in res else "    已保存")
+        ed.call("save_file", {"file_id": fid}, tolerant=True)
+        print("    已保存")
 
 
 # ------------------------------------------------- Helvetica 宽度（Arial 兼容）
