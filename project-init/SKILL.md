@@ -84,7 +84,7 @@ python init_project.py "<目录>" --adopt --apply --model "..." # 执行无争�
 python init_project.py "<目录>" --upgrade
 ```
 
-只打印 diff 并把新模板写到 `tmp/AGENTS.new.md`（结构表未登记 `tmp/` 时写系统临时目录，不凭空造目录），**不覆盖**——规范文件改不改由所有者定。会保留原有的项目名、类型与结构表。1.x 老项目（无结构表）按实际存在的 docs/code/tmp 推断后升级。
+只打印 diff，新模板写到 `tmp/AGENTS.new.md`（未登记 `tmp/` 则写系统临时目录），**不覆盖**；保留项目名、类型与结构表。1.x 老项目按实际目录推断。
 
 ### 场景四：巡检
 
@@ -97,9 +97,18 @@ python check_project.py --scan "<工作区根>" --depth 2   # 批量
 检查依据是项目自己的 `AGENTS.md`：结构表决定「什么该在哪」，头部 `项目类型` 决定要不要开发流程。
 
 - **[E] 底线级**：不是 git 仓库；缺 `AGENTS.md`；缺 `memory/MEMORY.md` 或缺项目日日志；任一日志条目缺 `模型：`；正式文件缺同名 `.log.md`；版本副本增殖（`_v2`/`final`/`最终`）；命名硬伤（占位名、空格与特殊字符、`(1)` 副本）；正式产出 AI 痕迹；台账与功能文档状态不一致。有 E 退出码 1。
-- **[W] 建议**：结构表声明了却没建的目录；根目录出现未登记条目；文件名含日期；software 项目缺顶层文档；非 UTF-8；tmp 被 git 跟踪；未跟踪正式文件；日日志 14 天没更新。
-- **[I] 提示**：未提交变更；临时区积压；日日志超过 60 份。
+- **[W/I] 建议与提示**：目录/条目未登记、文件名含日期、缺顶层文档、非 UTF-8、tmp 被跟踪、日日志过期；未提交变更、临时区积压、日志过多。
 - **--fix 只做无争议的**：补声明过的目录、`MEMORY.md`、当日日日志、缺失的 `.log.md`、顶层文档与功能文档骨架（含各自日志）。命名违规的文件**不补日志**（先改名，否则等于给违规文件洗白）；AI 痕迹、版本副本、命名硬伤、状态冲突须人工。
+
+### 场景五：清理候选（只列不删）
+
+```bash
+python scripts/cleanup_candidates.py "<目录>"                # 只读清单，永不写文件
+python scripts/cleanup_candidates.py "<目录>" --keep-backups 1  # 每目录保留几份最新备份
+```
+按文件名、mtime、体积五类判定：时间戳备份、版本副本、旧 PDF、被更高版取代的生成脚本、同 stem 的旧文档或素材图。输出 A 高置信 / B 需判断两组，每项带路径、体积、时间、依据。
+
+**纪律**：清单先给用户，**同意前不删**。确认后按全局删除硬规则走回收站（先查完整性级别、核对回收站条目增加、每批 ≤10 个、报告可恢复性）；时间戳备份每目录至少留 1 份回滚点——git 历史不等于本地可回滚副本。
 
 ## 初始化之后（触发本 skill 的 agent 必做）
 
@@ -109,18 +118,15 @@ python check_project.py --scan "<工作区根>" --depth 2   # 批量
 
 ## 为什么这样设计
 
-- **结构交给项目声明，不交给脚本**：真实项目差别很大（论文、数据、单页应用、笔记库），一刀切只会逼人绕过规则。现在唯一的硬约束是「表里写的就得照做」。
-- **入口文件不预建**：预建 7 个只会制造 7 份要么过时要么没人读的指针。谁进来谁建自己那份，成本更低也更准。
-- **底线必须硬**：git 与三层留痕是「事后还能查」的唯一保障，模型 id 是「谁改的」的唯一线索——这几样松了，规范再漂亮也没用。
-- **三层留痕不是重复**：项目记忆是结论，日日志是过程，逐文件日志是归属。少一层就有一类问题查不到——只记日日志时，问「这份文件谁动过」要翻遍所有日日志。
-- **命名硬伤按 E 卡**：占位名、空格、`(1)` 副本这类问题一旦入库，后面每个工具都要为它做兼容。日期留给 W，因为数据文件的日期可能真是内容。
+- **结构交给项目声明，入口文件不预建**：真实项目差别很大，一刀切只会逼人绕过规则；预建 7 份指针只会制造 7 份没人读的过时文件。谁进来谁建自己那一份。
+- **底线必须硬**：git 与三层留痕是「事后还能查」的唯一保障，模型 id 是「谁改的」的唯一线索。项目记忆记结论、日日志记过程、逐文件日志记归属，少一层就有一类问题查不到。
+- **命名硬伤按 E 卡**：占位名、空格、`(1)` 副本一旦入库，后面每个工具都要兼容。日期留给 W，因为数据文件的日期可能真是内容。
 
 ## 自定义
 
 - 规范正文：`assets/AGENTS.template.md`（占位符 `{{PROJECT_NAME}} {{PROJECT_TYPE}} {{TECH_STACK}} {{VERSION}} {{STRUCTURE_ROWS}} {{SOFTWARE_SECTION}}`）。改后递增 `init_project.py` 的 `VERSION`，老项目用 `--upgrade` 同步。
 - 全局触发规则：`assets/global-rule.md`（改这里，然后 `ensure_rule.py --apply` 分发到各 agent）。
-- 开发流程段落：`assets/sections/software.md`（程序项目）与 `assets/sections/plain.md`（非程序项目）。
-- 程序项目文档模板：`assets/software/`。
+- 流程与文档模板：`assets/sections/software.md`、`assets/sections/plain.md`、`assets/software/`。
 - 结构预设：`init_project.py` 的 `PROFILES`；agent 入口：`ADAPTERS`；接管启发式：`KEEP_ROOT / DOC_EXTS / CODE_EXTS / TMP_EXTS`。
 - 检查规则与词表：`check_project.py` 顶部常量（`ALLOWED_ROOT`、`VERSIONISH`、`AI_PHRASES_*`、`REQUIRED_SW_DOCS`、`LOG_STALE_DAYS`）。
 
@@ -130,10 +136,8 @@ python check_project.py --scan "<工作区根>" --depth 2   # 批量
 # 以下按 Windows cmd 写；Git Bash 把 %TEMP% 换成 "$TEMP"，路径用正斜杠
 python scripts/init_project.py %TEMP%\pi-min --model T && python scripts/check_project.py %TEMP%\pi-min   # 应 0E 0W
 python scripts/init_project.py %TEMP%\pi-sw --profile software --model T                                 # 四份顶层文档 + 各自 .log.md
-python scripts/check_project.py %TEMP%\pi-sw --fix --model T                                             # 补记忆/日志
-python scripts/check_project.py --scan %TEMP% --depth 1                                                  # 批量
-python scripts/init_project.py %TEMP%\pi-min --upgrade                                                   # 同版本应报「已是最新」
-python scripts/ensure_rule.py                                                                            # 再跑一次应全部「已登记」
+python scripts/cleanup_candidates.py %TEMP%\pi-min                                                       # 应「没有发现清理候选」
+python scripts/ensure_rule.py                                                                            # 应全部「已登记」
 ```
 
 违规样例：`docs/报告_v2.md`（含「作为一个AI」）应报 E 副本 + E 痕迹；`docs/方案.md` 没有 `方案.log.md` 应报 E 缺日志；日志条目缺 `模型：` 应报 E；`docs/数据 (1).md` 应报 E 命名（特殊字符 + 副本）；`docs/20260928-记录.md` 报 W 含日期；根目录放未登记的 `index.html` 应报 W 并在结构表补一行后消失。
