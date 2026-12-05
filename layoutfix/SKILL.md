@@ -21,8 +21,7 @@ fig.svg  文字 19 · 形状 6 · 箭头 4
 
 ## 命令
 
-工具就是本技能目录（各 runtime 的 `skills/layoutfix/`，junction 到仓库
-仓库的 `layoutfix/`）。**下面的命令都在该目录下执行**，图可以给绝对路径。
+工具就是本技能目录（各 runtime 的 `skills/layoutfix/`，junction 到主库 `layoutfix/`）。**下面的命令都在该目录下执行**，图可以给绝对路径。
 
 ```bash
 cd <本技能目录>
@@ -84,7 +83,7 @@ $PY layoutfix.py layers fig.svg              # 图层结构报告（生成端自
 
 ## 和其他技能的分工
 
-- **从零画图** → `paper-figures`（matplotlib / PPT / Origin 那几条管线）
+- **从零画图** → `paper-figures`（论文数据图 / PPT / Origin）或 `visual-diagrams`（信息卡 / 示意图 / 架构图 / 工程框图）
 - **画完检查版面** → 本技能 `check`
 - **要看渲染效果** → `paper-figures/scripts/preview.py`（SVG/PDF 直出 PNG）
   或 `snap`（HTML 海报、演示页）

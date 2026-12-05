@@ -1,6 +1,6 @@
 ---
 name: multi-publish-mcp
-description: 自建多平台草稿 MCP 服务器（multi-publish-mcp），适配器架构逆向复刻自「CSDN 同步助手」扩展：知乎（已实现）、微信公众号/小红书/抖音（端点已提取待实现）。用 playwright-core CDP 接管自动化 Chrome 的 cookie，把本地 Markdown 连图存成各平台草稿，只存草稿不自动发布。当用户说「发知乎、传知乎、同步公众号/小红书/抖音」时使用。
+description: 自建多平台草稿 MCP 服务器（multi-publish-mcp）：用 playwright-core CDP 接管自动化 Chrome，把本地 Markdown 连图存成平台草稿（只存草稿不自动发布）。当用户说「发知乎、传知乎、同步到知乎、存知乎草稿」时使用。当前已实现知乎适配器；微信公众号/小红书/抖音端点已提取待实现（调用会提示未实现）。
 agent_created: true
 ---
 

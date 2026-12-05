@@ -46,9 +46,9 @@ cd /d <本技能目录>\scripts
 ## 测试
 
 ```cmd
-..\run.cmd test                       # MCP 握手冒烟
-python <测试客户端> doctor             # 体检（只读）
+..\run.cmd test                       # MCP 握手 + tools/list 冒烟（scripts/test-mcp.mjs）
 ```
+体检直接通过 MCP 调用 `doctor` 工具（只读，不启动浏览器）。
 
 ## 已知坑位（2026-11 实测）
 
@@ -80,5 +80,4 @@ StackEdit 系 **cledit** 引擎（`div.editor__inner[contenteditable]`），无 
 
 - 从思源导出文章用 `siyuan-kernel-ops`（exportMdContent + getFile 下载资源，
   注意其 getFile 是工作区根相对，资源要加 `/data/` 前缀）。
-- 反方向（CSDN 已发文章 → 知乎/小红书等 16 平台）用官方「CSDN 同步助手」扩展的
-  `csdn-article-sync-mcp`（ZCode 配置里同名服务器）。
+- 反方向（本地文章 → 知乎等其他平台草稿）用同仓的 `multi-publish-mcp`（已替代原「CSDN 同步助手」扩展，共用同一自动化 Chrome 配置档）。

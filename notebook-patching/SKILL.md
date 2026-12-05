@@ -1,127 +1,41 @@
 ---
 name: notebook-patching
-description: "Jupyter Notebook (.ipynb) 与 IDE 打开状态下的结构化文件快速安全修改工作流。规避内置编辑工具对 ipynb 的限制、避开 Windows PowerShell/Cmd 内联转义与 GBK 编码陷阱、解决 VS Code Notebook 内存缓冲区与 Auto-Save 覆盖冲突。包含一击必中的 Python 补丁脚本标准范式与交付重载指引。 Triggers: 改 ipynb, 修改 notebook, Jupyter 单元格, Notebook 被覆盖, 编辑 notebook 报错."
+description: "Jupyter Notebook (.ipynb) 与 IDE 打开状态下的安全修改工作流。Triggers: 改 ipynb, 修改 notebook, Jupyter 单元格, Notebook 被覆盖, 编辑 notebook 报错. 内置 scripts/nb_patch.py 规避工具限制、PowerShell `$` 转义与 GBK 编码陷阱，并提供 VS Code 内存缓冲覆盖与重载指引。"
 ---
 
-# notebook-patching：Jupyter Notebook 与受限文件安全修改指南
+# notebook-patching：Jupyter Notebook 安全修改指南
 
-在 AI Agent 辅助编程中，修改 `.ipynb`（Jupyter Notebook）经常遭遇“修改极慢”、“反复报错”、“改了却像没改一样”的困境。本技能总结了核心根因与标准化高效率路径。
+修改 `.ipynb` 常见的三个坑：① 文本替换工具禁止直改 `.ipynb`；② 终端 `python -c` 遇到引号冲突、PowerShell 吞噬 LaTeX `$Q`/`$K`/`$V`、Windows GBK 报错；③ VS Code 处于编辑态时不会热重载磁盘改动，Auto-Save 会把旧内存写回磁盘造成静默回滚。
 
----
+## 黄金原则
 
-## 一、为什么传统修改方式极慢？（核心瓶颈与痛点）
+1. **优先调用内置脚本 `scripts/nb_patch.py`**（纯标准库，强制 UTF-8、`indent=1`、`ensure_ascii=False`、自动规范 `\n` 结尾字符串列表），不要在终端拼 `python -c`。
+2. **新单元格正文落临时文件再喂 `--file`**：用原生文件写入工具写到系统临时目录（如 `%TEMP%\cell_new.txt`），彻底绕开 PowerShell `$` 展开与引号转义，不污染项目工作区、不触发 IDE 弹窗。
+3. **带 `--expect` 防改错单元格**：替换前指定旧单元格里的特征子串，索引偏移时直接拒改。
+4. **无阻塞语法校验**：对含 Plotly `fig.show()` 等交互绘图的 Notebook 绝不在无头终端整本执行，用 `nb_patch.py check` 静态编译所有代码单元格（自动跳过 `%`/`!` magic 行）。
+5. **交付后提醒重载**：提醒用户在 IDE 按 `Ctrl+Shift+P` 执行 `File: Revert File` 或重开该标签页，防止 Auto-Save 覆写磁盘改动。
+6. **SVG/图表质量门指针**：Notebook 中若嵌有 SVG 图表，排版与几何断言归 `visual-diagrams` 与 `layoutfix`（`check --strict`），本技能不重复细则。
 
-1. **工具层硬性限制（Tool Boundary）**
-   - 多数 Agent IDE 的文本局部替换工具（如 `replace_file_content`）明确禁止直接编辑 `.ipynb` 文件（防止正则表达式破坏复杂的 JSON 树状结构），迫使 Agent 退化到命令行执行。
-2. **Windows Shell 转义与编码陷阱（The Syntax & Encoding Trap）**
-   - 试图在终端里执行单行命令 `python -c "..."` 时，频繁遇到：
-     - **引号解析冲突**：PowerShell / Cmd 解析双引号嵌套导致 `SyntaxError: unterminated string literal`；
-     - **PowerShell 变量吞噬**：PowerShell 会自动将 `$var` 视为自身变量求值，导致 Python 脚本接收到空字符串；
-     - **GBK 默认编码报错**：Windows 控制台默认代码页非 UTF-8，当 Notebook 包含 Emoji 或中文排版符号时，直接抛出 `UnicodeEncodeError`；
-     - 以上问题通常导致 Agent 试错 2~4 轮，造成严重的时间与 Token 浪费。
-3. **IDE 内存编辑器与磁盘覆盖冲突（The In-Memory Buffer Revert）——最隐蔽的静默回滚**
-   - 用户在 IDE（如 VS Code）中通常正处于该 Notebook 的可视化编辑界面，甚至光标正聚焦在目标单元格中；
-   - 当外部脚本把修改写入磁盘上的 `.ipynb` 后，VS Code 的 Notebook 内核**不会静默热重载**已聚焦或处于编辑态的单元格；
-   - 随之而来的 **Auto-Save（自动保存）** 或用户切换窗口引发的失焦保存，会把 IDE 内存中的旧版本重新写回磁盘，瞬间覆盖外部修改，呈现“文件内容根本没改”的假象。
+## 标准四步流水线
 
----
-
-## 二、黄金避坑六原则
-
-- **原则 1：通过文件写入工具写至系统临时目录，严禁终端内联拼接（No Inline One-Liners）**
-  - 永远不要用 `python -c "..."` 或在 PowerShell 里拼接复杂的多行 Python。
-  - **最佳范式**：直接使用 Agent 的原生文件写入工具（如 `write_to_file`）将独立补丁脚本写至系统临时目录（如 Windows 的 `C:/Users/<User>/AppData/Local/Temp/patch_xxx.py` 或 `$env:TEMP`）。这完全绕过 Shell 解释器，彻底杜绝引号转义、编码乱码与长字符串截断。
-  - **绝不在 IDE 中打开临时文件（IDE 零弹窗规约）**：中间过程补丁写在系统临时目录，执行后立即调用删除命令清理，绝不污染项目工作区。注意：部分 IDE 环境会监听文件生成事件并在标签页弹出该文件，执行完毕后若发现残留标签必须提醒用户仅关注目标 notebook，不要保存临时文件，保持 IDE 极简干净。
-- **原则 2：警惕 LaTeX 与数学符号的 Shell 变量吞噬（The $Q, $K, $V Trap）**
-  当 Notebook 单元格包含学术公式或符号（如 `$Q$`, `$K$`, `$V$`, `$B$`, `$T$`, `\lim`）时，若在终端直接传递，PowerShell 会将以 `$` 开头的数学记号误当成自身变量求值，静默替换为空值或抛出 `MissingArgument` 语法错误。通过原生文件工具写入临时 `.py` 脚本是避开此陷阱的唯一正解。
-- **原则 3：显式强制 UTF-8 运行环境**
-  在 Windows 下执行 Python 补丁时，统一使用 `cmd /c "set PYTHONIOENCODING=utf-8 && python ..."` 或 `python -X utf8 script.py`，彻底消灭 Windows 控制台默认 GBK 编码导致的 `UnicodeEncodeError`。
-- **原则 4：严格遵循 Notebook JSON 格式规范**
-  - 读取与写入均使用 `encoding="utf-8"`；
-  - 缩进保持一致（通常为 `indent=1`，紧凑型 VS Code 标准）；
-  - `cells[i]["source"]` 必须维持每一行均以 `\n` 结尾的字符串列表（List of Strings），确保在 Git Diff 和 Notebook 渲染器中换行正确；
-  - `json.dump(..., ensure_ascii=False, indent=1)`。
-- **原则 5：IDE 缓冲区刷新提醒与交付防覆盖（The Stale Cache & Revert Rule）**
-  - 外部脚本修改磁盘后，VS Code / Antigravity IDE 对已打开且处于激活态的 `.ipynb` 或 SVG 图表**不会静默热重载**，甚至可能被 IDE 的 Auto-Save（自动保存）反向冲刷覆盖。
-  - 交付后必须明确提醒用户：**只刷新/还原最主要的 notebook 文件**，按 `Ctrl+Shift+P` 执行 `File: Revert File`（还原文件）或重新打开该 notebook 文件标签页，确保 IDE 加载磁盘最新内容。
-- **原则 6：SVG/图表改动必须过专门的质量门（规则真相源在别处，此处只留指针）**
-  SVG 排版防重叠（局部坐标隔离、行宽预算）与无头渲染门禁的完整规则归 **`visual-diagrams`** 技能
-  （`../visual-diagrams/SKILL.md`）；几何级断言（文字压线/箭头悬空/标签偏心）用 **`layoutfix`**
-  的 `check --strict`。本技能不复述细则——改完 SVG 后过这两道门再交付。
-
----
-
-## 三、标准化操作流水线（Standard Workflow）
-
-### 步骤 1：定位目标单元格
-通过只读工具或精简脚本找到目标 Cell 索引（避免盲猜索引）：
-
-```python
-import json
-
-path = r"path/to/notebook.ipynb"
-with open(path, "r", encoding="utf-8") as f:
-    nb = json.load(f)
-
-for idx, cell in enumerate(nb["cells"]):
-    src = "".join(cell.get("source", []))
-    header = src.strip().split("\n")[0] if src.strip() else "(empty)"
-    print(f"Cell {idx:2d} [{cell['cell_type']}]: {header[:60]}")
-```
-
-### 步骤 2：生成并执行系统临时 Patch 脚本
-直接用文件写入工具在 `$env:TEMP` 写入独立的补丁脚本（如 `C:/Users/<User>/AppData/Local/Temp/patch_nb.py`），绝不放入工作区，绝不在 IDE 中打开：
-
-```python
-import json
-
-path = r"exercises/ch02/07_kv_cache_principle.ipynb"
-
-with open(path, "r", encoding="utf-8") as f:
-    nb = json.load(f)
-
-# 目标单元格索引与替换
-target_cell_idx = 1
-new_content = """## 🎯 学习目标
-- 点 1：规范简洁表述
-- 点 2：明确核心概念
-"""
-
-# 转换为 Notebook 标准的以 \n 结尾的字符串列表
-lines = [line + "\n" for line in new_content.split("\n")]
-if lines and not new_content.endswith("\n"):
-    lines[-1] = lines[-1][:-1]
-
-nb["cells"][target_cell_idx]["source"] = lines
-
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(nb, f, indent=1, ensure_ascii=False)
-    f.write("\n")
-
-print("Notebook cell updated successfully.")
-```
-
-在终端执行：
 ```powershell
-python $env:TEMP\patch_nb.py; Remove-Item $env:TEMP\patch_nb.py
+# 1. 列出所有单元格索引与首行（不盲猜索引）
+python -X utf8 "<本技能目录>\scripts\nb_patch.py" ls path/to/notebook.ipynb
+
+# 2. 查看目标单元格全文
+python -X utf8 "<本技能目录>\scripts\nb_patch.py" show path/to/notebook.ipynb --cell 3
+
+# 3. 用原生 Write 工具把新正文写入 %TEMP%\cell_new.txt，然后安全替换（带守卫）
+python -X utf8 "<本技能目录>\scripts\nb_patch.py" replace path/to/notebook.ipynb --cell 3 --file "$env:TEMP\cell_new.txt" --expect "旧标题关键词"
+
+# 4. 无阻塞静态语法验证
+python -X utf8 "<本技能目录>\scripts\nb_patch.py" check path/to/notebook.ipynb
 ```
 
-### 步骤 3：无阻塞语法验证（Headless Validation）
-对于含有交互绘图（如 Plotly `fig.show()`）的代码单元格，严禁在无头终端中完整执行，否则 Plotly 会尝试启动本地浏览器服务器导致终端持续阻塞。
-**最佳验证方式**：使用静态语法编译瞬时校验所有代码单元格：
-```python
-import json
+如需同时批量改多个单元格或增删单元格，把独立补丁脚本写进系统临时目录后用 `python -X utf8` 执行；清理临时文件遵循全局回收站规则（或留系统 `%TEMP%` 统一回收，避免永久 `Remove-Item`）。
 
-with open("path/to/notebook.ipynb", "r", encoding="utf-8") as f:
-    nb = json.load(f)
+## 交付提醒话术
 
-for i, cell in enumerate(nb["cells"]):
-    if cell["cell_type"] == "code":
-        compile("".join(cell["source"]), f"cell_{i}", "exec")
-print("All code cells syntax valid.")
-```
+落盘并校验通过后简报改动点（不要把整段长代码再贴一遍），附一句重载提醒：
 
-### 步骤 4：轻量通知与刷新指引
-落盘后向用户确认修改完成，简要列出核心改动点，并主动提醒刷新：
-> “修改已写入磁盘（核心改动：...）。由于 IDE 打开文件存在内存缓存，若你当前正打开该文件，请按 `Ctrl+Shift+P` 执行 `File: Revert File` 或重新打开该标签页，以加载磁盘最新版本。”
-> （注：严禁在回复中把刚修改的长文本/代码再重复贴一遍）。
+> 修改已写入磁盘（核心改动：…）。如 IDE 当前打开着该 Notebook，请执行 `Ctrl+Shift+P` → `File: Revert File` 或重开标签页以加载最新磁盘内容，避免自动保存覆盖。

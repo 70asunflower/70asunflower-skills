@@ -36,7 +36,7 @@ script so you don't break content fidelity.
 典型为拓扑图 / 部署图 / 信号链路图 / 流程图），这是 ASCII 字符画——**必须主动提醒用户**：
 
 1. ASCII 字符画直接转 docx 只能得到等宽文本块，观感差且不正式；
-2. 建议用 **`fireworks-tech-graph` skill** 将其重绘为正式 SVG/PNG（该 skill 会做几何校验与视觉审查）；
+2. 建议用 **`visual-diagrams`（路径 ⑤ 工程框图 / 路径 ③ `fireworks-tech-graph`）** 将其重绘为正式矢量 SVG/PNG（含几何校验与视觉审查）；
 3. 重绘后以 `![题注](图片.png)` 语法替换 ASCII 代码块（转换器已支持图片渲染：居中、15cm 等比缩放、题注）；
 4. PNG 与 md 放同目录（相对路径引用），然后重新执行转换。
 
@@ -65,34 +65,12 @@ script so you don't break content fidelity.
      inside the 参考文献 section and inside code spans they stay literal. Details in
      `references/format_spec.md` §4.
 
-2. **Verify citations** with `scripts/verify_superscript.py`:
-   ```bash
-   python scripts/verify_superscript.py OUTPUT.docx
-   ```
-   Expect: body citations all superscript, 参考文献-section entries all plain, 参考文献
-   table all plain. Exit code 0 = pass.
+2. **Unified post-conversion gate (recommended)**: run `strict-docx-audit`'s `strict_audit.py OUTPUT.docx --source SOURCE.md` once — it covers superscript citations, format audit, `eastAsia` integrity, and delegates block-level fidelity to this skill's `scripts/verify_fidelity.py` in a single pass.
 
-3. **Audit format** with `scripts/audit_docx.py`:
-   ```bash
-   python scripts/audit_docx.py OUTPUT.docx \
-       [--source SOURCE.md] [--checks "关键词1,关键词2"]
-   ```
-   Checks heading levels, double-numbering risk (numPr), heading/body fonts & sizes,
-   TOC field, header/footer/page-number fields, page size, table count, and (with
-   `--source`) heading-count diff + retained key terms.
-
-4. **Consistency check** with `scripts/verify_fidelity.py` (源 md ↔ docx 逐块保真):
-   ```bash
-   python scripts/verify_fidelity.py SOURCE.md OUTPUT.docx [--show N]
-   ```
-   Block-level content audit that locates the exact sentence/cell if anything went
-   missing. **Forward coverage** (source -> docx, the pass/fail criterion): every
-   source text unit (heading / paragraph / table cell / quote / list item) must appear
-   as a substring in the docx. **Backward spot-check** (docx -> source, informational):
-   lists docx body paragraphs not found in the source (possible additions), whitelisting
-   converter-added cover/TOC/header/footer templates (date, TOC placeholder). Exit 0 =
-   no source content missing. Run this whenever the user asks for a 一致性审查 / 保真核验,
-   or after every reconversion to prove 100% fidelity.
+3. **Targeted standalone scripts** (use individually when debugging a specific failure or running standalone without `strict-docx-audit`):
+   - `python scripts/verify_superscript.py OUTPUT.docx` — GB/T 7714 body superscript vs plain 参考文献 check (exit 0 = pass).
+   - `python scripts/audit_docx.py OUTPUT.docx [--source SOURCE.md] [--checks "关键词1,关键词2"]` — quick format/numPr/TOC/font check.
+   - `python scripts/verify_fidelity.py SOURCE.md OUTPUT.docx [--show N]` — block-level source ↔ docx fidelity audit (forward coverage 100% pass/fail + backward spot-check). Run directly whenever asked for a standalone 一致性审查 / 保真核验.
 
 ## Critical rules (do NOT violate)
 
@@ -121,8 +99,6 @@ script so you don't break content fidelity.
 
 ## Output notes
 
-- Deliver the `.docx`. Optionally mirror to a versioned copy (`_v3.docx`) if the user keeps
-  numbered drafts.
-- After generation, report heading counts, table count, and the verify/audit summary to
-  the user.
-- If the source Markdown changes later, re-run step 1–3; no manual docx editing needed.
+- Deliver the `.docx` in place (avoid creating `_v2`/`_v3` copies in working dirs; put frozen versioned snapshots in `docs/releases/` if the project uses `project-init`).
+- After generation, report heading counts, table count, and the `strict-docx-audit` / fidelity summary to the user.
+- If the source Markdown changes later, re-run convert + audit; never hand-edit the `.docx`.

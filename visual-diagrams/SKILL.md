@@ -1,6 +1,6 @@
 ---
 name: visual-diagrams
-description: "把内容做成图或动画，按输出路由五条路径：① 信息卡/长图海报（HTML+Playwright）；② 示意图/流程图/电路图（手写 SVG 入思源）；③ 技术架构图（fireworks 库）；④ 过程分步交互动画（纯 DOM）；⑤ 工程框图（系统组成/供配电/互联等正式文档印刷插图，Python 手写 SVG+resvg_py 出 SVG+PNG，改脚本重出，自带布局检查）。Triggers: 做一张图, 信息卡, 长图, 示意图, 流程图, 架构图, 工程框图, 系统组成框图, 画框图, 做个动画, 分步动画, 过程演示, 可视化, 配图."
+description: "把内容做成图或动画，按输出路由五条路径。Triggers: 做一张图, 信息卡, 长图, 示意图, 流程图, 架构图, 工程框图, 系统组成框图, 画框图, 做个动画, 分步动画, 过程演示, 可视化, 配图. 覆盖①信息卡/长图(HTML+Playwright) ②手写SVG ③技术架构图(fireworks) ④分步交互动画(纯DOM) ⑤印刷级工程框图(Python+resvg_py)。"
 ---
 
 # visual-diagrams：把内容做成图
@@ -45,12 +45,10 @@ python scripts/upload_swap_asset.py <png>  # 上传思源并替换引用
 
 ## 路径 ③：技术架构图（fireworks）
 
-调用 `fireworks-tech-graph` 技能（第三方，物理在仓、git 不跟踪——见根目录 .gitignore 的 skillsync 区块）生成架构图、数据流、时序图、C4、云部署等。
+调用 `fireworks-tech-graph` 技能（第三方，位于同级 `vendor/fireworks-tech-graph/`，由 skillsync 分发到各 agent 的 `skills/fireworks-tech-graph/`）生成架构图、数据流、时序图、C4、云部署等。
 
-- 12 种风格清单、命令模板、样式选择见 `references/fireworks-styles.md`
-- 质量契约与风格细则见 `references/composition-quality-contract.md`、
-  `references/style-1-flat-icon.md`——**风格规则真相源在 `../fireworks-tech-graph/references/`**，
-  本目录内同名文件是同步快照，改样式先改那边再同步过来
+- 12 种风格清单、Windows 渲染命令模板、样式选择见 `references/fireworks-styles.md`
+- 风格与构图质量契约以 `fireworks-tech-graph` 技能内的 `references/` 为唯一真相源；本目录的 `references/composition-quality-contract.md`、`references/style-1-flat-icon.md` 仅为无外包时的便携备份（上游更新时以 `fireworks-tech-graph` 为准）
 - 导出 PNG 用 `scripts/png_export.js`
 
 ## 路径 ④：分步过程动画

@@ -4,9 +4,12 @@ Add Feishu Bot configuration to OpenClaw.
 This script updates openclaw.json with the necessary configuration for a new Feishu Bot.
 """
 
+import getpass
 import json
-import sys
 import os
+import shutil
+import sys
+import time
 from pathlib import Path
 
 def load_openclaw_config():
@@ -20,9 +23,13 @@ def load_openclaw_config():
         return json.load(f), config_path
 
 def save_openclaw_config(config, config_path):
-    """Save openclaw.json configuration."""
-    with open(config_path, 'w') as f:
-        json.dump(config, f, indent=2)
+    """Backup then save openclaw.json configuration."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    backup_path = config_path.with_name(f"{config_path.name}.bak.{stamp}")
+    shutil.copy2(config_path, backup_path)
+    print(f"Backup: {backup_path}")
+    with open(config_path, 'w', encoding='utf-8') as f:
+        json.dump(config, f, indent=2, ensure_ascii=False)
     print(f"Updated: {config_path}")
 
 def create_env_file(agent_name, app_id, app_secret):
@@ -92,14 +99,23 @@ def add_binding(config, app_id, agent_name):
     print(f"Added binding: {app_id} -> {agent_name}")
 
 def main():
-    if len(sys.argv) < 4:
-        print("Usage: add_feishu_bot.py <agent_name> <app_id> <app_secret>", file=sys.stderr)
-        print("Example: add_feishu_bot.py my_agent <app_id> <app_secret>", file=sys.stderr)
+    if len(sys.argv) < 3:
+        print("Usage: FEISHU_APP_SECRET=... python add_feishu_bot.py <agent_name> <app_id>", file=sys.stderr)
+        print("   or: python add_feishu_bot.py <agent_name> <app_id>  (prompts securely for secret)", file=sys.stderr)
         sys.exit(1)
     
     agent_name = sys.argv[1]
     app_id = sys.argv[2]
-    app_secret = sys.argv[3]
+    if len(sys.argv) >= 4:
+        app_secret = sys.argv[3]
+        print("[WARN] Passing app_secret as CLI arg exposes it in shell history; prefer FEISHU_APP_SECRET env var.", file=sys.stderr)
+    else:
+        app_secret = os.environ.get("FEISHU_APP_SECRET", "").strip()
+        if not app_secret:
+            app_secret = getpass.getpass("Feishu App Secret: ").strip()
+        if not app_secret:
+            print("Error: FEISHU_APP_SECRET is empty.", file=sys.stderr)
+            sys.exit(1)
     
     print(f"Adding Feishu Bot configuration for agent: {agent_name}")
     print(f"App ID: {app_id}")

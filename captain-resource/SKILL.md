@@ -1,11 +1,16 @@
 ---
 name: captain-resource
-description: "Add a new resource (link/article/external material) to one of the three learning repositories: ai-learning-journey, embodied-ai-learning, or ic-chip-design-learning. Trigger whenever the user provides a URL or asks to save a resource to their learning repos, or mentions adding content to these directories. Do this for any resource the user wants to catalog — tutorials, docs, videos, tools, papers — regardless of domain. When in doubt about which repo, ask the user."
+description: "将链接、文章、论文、工具等资源收录进个人学习仓库（ai-learning-journey / embodied-ai-learning / ic-chip-design-learning）。Triggers: 收录资源, 存到学习仓库, 添加链接, 收藏资料, 资源入库, save resource, captain-resource. Ask the user when unsure which repo applies."
 ---
 
 # Captain Resource
 
-Add a URL or resource to the correct learning repository following the 3-place update pattern.
+Add a URL or resource to the correct learning repository (1 resource `.md` file + 3 index updates).
+
+## Step 0: Dedupe & Fetch Check
+
+1. Search the target repo's `0-Resources/0-Index.md` for the URL or slug first — if it already exists, update the existing entry instead of creating a duplicate.
+2. Fetch the URL to extract accurate metadata/summary. If the URL is paywalled, 403, or unreachable, ask the user for a pasted excerpt or notes rather than inventing details (mark unverified fields clearly).
 
 ## Step 1: Choose the right repository
 
@@ -117,6 +122,7 @@ All three repos are git repositories under `P:\my_project\`. Before running any 
 
 ```bash
 cd <repo-name>  # ai-learning-journey, embodied-ai-learning, or ic-chip-design-learning
+git status -s   # confirm only intended files are modified
 git add <changed files>
 git commit -m "Add <resource name> to <category>"
 git push

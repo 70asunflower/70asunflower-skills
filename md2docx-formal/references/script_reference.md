@@ -3,6 +3,14 @@
 > 本文件是技能的"代码说明书"。转换器逻辑、可调参数、通用/文档专属边界、校验与审计脚本
 > 的判定规则都在此。改脚本前先读这份，避免破坏保真。
 
+## Contents
+
+- 1. `convert_doc.py` —— 主转换器
+- 2. `verify_superscript.py` —— 引用上标核验
+- 3. `audit_docx.py` —— 格式审计
+- 4. `verify_fidelity.py` —— 源 md ↔ docx 内容一致性审查
+- 5. 运行依赖
+
 ---
 
 ## 1. `convert_doc.py` —— 主转换器

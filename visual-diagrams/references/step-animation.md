@@ -4,6 +4,14 @@
 
 代表实现：vLLM 教程 4.3 的 CUDA Graph 捕获/回放演示（`projects/inference-engine-tutorial/vllm-request-timeline.html`）。
 
+## Contents
+
+- 四件套骨架
+- 常用动效配方
+- 硬规则
+- 两个实测坑
+- 交付前自检
+
 ## 四件套骨架
 
 全部机制 ≈ 60 行，直接抄改：

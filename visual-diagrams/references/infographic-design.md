@@ -2,6 +2,14 @@
 
 从文章或 URL 生成深色杂志风格的信息卡 HTML，支持 draw.io 或 Playwright 导出 PNG 图片。
 
+## Contents
+
+- 工作流程
+- 设计规范
+- 输出格式
+- HTML 文件命名
+- 移动端自检
+
 ## 工作流程
 
 ### Step 1: 分析内容

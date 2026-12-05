@@ -7,10 +7,9 @@ description: 用本机 snap CLI 截图/体检/像素对比页面渲染效果，�
 
 ## 工具位置与要求
 
-- CLI 源码位置：`D:\Projects\agent\Zcode\snap\code\snap.mjs`
-- 全局调用：系统已注册 `snap` 命令（由 `C:\Users\qilin\.local\bin\snap.cmd` 与系统 PATH 驱动）；本技能亦提供自包含入口 `scripts/run.mjs` 与 `scripts/snap.cmd`，任选其一均可运行（零 npm 依赖，Node 22 内置 WebSocket 直连 Chrome/Edge CDP）
+- CLI 入口：本技能内置自包含入口 `scripts/run.mjs` 与 `scripts/snap.cmd`（零 npm 依赖，Node 22 内置 WebSocket 直连 Chrome/Edge CDP）；若系统 PATH 已注册全局 `snap` 命令（如 `~/.local/bin/snap.cmd`），直接敲 `snap` 即可
 - 运行要求：PATH 里有 Node 22+ 与本机 Chrome 或 Edge（Windows 自动 Fallback 至原生 Edge；若安装在特殊路径可设 `CHROME` 环境变量指向可执行文件）
-- 完整文档在工具项目内：`docs/Design.md`（接口与退出码）、`docs/TDD.md`（实现原理）；改过工具后跑 `node D:\Projects\agent\Zcode\snap\code\tests\run-tests.mjs` 回归（34 项用例）
+- 源码与回归测试在独立工具仓库（如有修改，运行工具仓库内的 `tests/run-tests.mjs` 回归）
 
 ## 何时用 / 何时不用
 
@@ -20,8 +19,8 @@ description: 用本机 snap CLI 截图/体检/像素对比页面渲染效果，�
 | 交付前确认无坏图/溢出/文字裁切/控制台报错，并作为门禁拦截 | 本技能（`--audit --strict`，命中退出码 7） |
 | 改版前后确认改动范围、视觉回归 | 本技能（`--diff`，看 `regions`） |
 | 一条命令做「截图 → 比基线 → 退出码」 | 本技能（`--check`，超出容差退出码 8） |
-| 需要登录态的真实页面 | WebBridge / control-browser（本技能每次用全新临时 profile，无登录态） |
-| 需要点击、填表、滚动等交互 | control-browser |
+| 需要登录态的真实页面 | `kimi-webbridge` / `browser-skill`（本技能每次用全新临时 profile，无登录态） |
+| 需要点击、填表、滚动等交互 | `kimi-webbridge` / `browser-skill` / `agent-browser` |
 | 运行中的桌面应用（Electron 客户端自身、独立 Win32 窗口） | 宿主窗口截屏或客户端内部端点（如 Electron `capturePage()`）；snap 专用于 HTML/Web 离线或服务渲染，不附加至桌面外部进程 |
 | SVG 图交付思源 | visual-diagrams（其渲染环节与本工具同原理） |
 

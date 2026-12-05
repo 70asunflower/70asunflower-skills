@@ -2,6 +2,15 @@
 
 Inspired by draw.io defaults and Apple documentation style.
 
+## Contents
+
+- Colors
+- Typography
+- Box Shapes
+- Arrows
+- Legend
+- SVG Template
+
 ## Colors
 
 ```
