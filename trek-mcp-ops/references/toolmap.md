@@ -7,6 +7,14 @@ Full inventory of the TREK MCP server tools, grouped by domain, plus the exact i
 > calls containing unknown keys before they are sent, because TREK accepts and silently
 > discards them while still answering "success".
 
+## Contents
+
+- ⚠️ Field-naming conventions (critical)
+- Verify after writing
+- Recommended creation order
+- Tool inventory
+- Worked example (verified end-to-end)
+
 ## ⚠️ Field-naming conventions (critical)
 - **Dates are snake_case**: `update_trip` → `start_date`, `end_date` (pattern `YYYY-MM-DD`). `startDate`/`endDate` are silently ignored.
 - **Durations are snake_case**: `update_place` → `duration_minutes` (NOT `durationMinutes`).

@@ -119,8 +119,7 @@ git commit --no-verify                          # 临时跳过
 
 **Antigravity Windows 扫描机制**：Antigravity 底层在 Windows 下通过标准 `io/fs` 扫描，会跳过 `~/.gemini/config/skills/` 内部的二级 Junction 目录。因此 Antigravity 统一采用原生声明式配置 `~/.gemini/config/skills.json` 直接挂载主库真实路径，绕过子目录 Junction 限制。
 
-**WorkBuddy 的指令通道不是 `AGENTS.md`**：它读的是记忆文件——国内版 `~/.workbuddy/MEMORY.md`、
-海外版 `~/.workbuddy-ai/user-<id>/MEMORY.md`，由 `rules --apply` 写入同一个规则区块。
+**WorkBuddy 的指令通道不是 `AGENTS.md`**：它读的是用户级记忆文件——国内版与海外版均为 `~/.workbuddy{,-ai}/user-<id>-personal/MEMORY.md`，由 `rules --apply` 按通配展开写入同一个规则区块。
 
 **Claude Code 的技能清单有预算上限，超了会被截断**：清单按上下文窗口的百分比分配字符预算
 （`skillListingBudgetFraction` 默认 `0.01`，另有单条上限 `skillListingMaxDescChars` 默认 1536）。

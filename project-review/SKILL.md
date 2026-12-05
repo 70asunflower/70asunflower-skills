@@ -1,6 +1,6 @@
 ---
 name: project-review
-description: 项目规范审查器（六维审计报告 + 评分）。当用户说"审查项目、项目审查、review、审计、质量检查、审查报告、给我审一下、打个分、git 审查、修改审查、命名审查、敏感信息、密钥泄漏、验收一下"等时使用。对项目做阶段性审查：A 文档完整性（顶层文档、占位/空壳文档、失效引用、README 门面、功能文档与台账一致、测试/审核记录可证、AI 痕迹）、B 命名与存放（占位名、特殊字符、版本副本、文件名含日期、根目录散落、存放错位、交付快照缺版本号、内容完全重复）、C 修改留痕（.log.md 缺失/空壳、git 改了文档但日志无对应条目、日志日期异常）、D git 规范（未入库、commit 消息合规、大杂烩提交、未跟踪文件、.env/密钥文件入库、大文件入库、项目停滞）、E 敏感信息（AKIA/sk-/私钥/Token 高置信泄漏，明文口令、手机号待复核）、F 代码可移植性（硬编码绝对路径、用第三方库缺依赖清单、TODO 债务）。透明扣分 0-100 分 + A/B/C/D 等级 + 按优先级修复清单，--out 落盘为正式审查报告（自动配 .log.md），--scan 批量评分。与 project-init 分工：init 的 check 是开发中 lint，本 skill 是阶段性审计报告；**新项目 init 后必跑一次留基线分**，两者独立安装均可运行。
+description: 项目规范审查器（六维审计报告 + 0-100 评分）。当用户说"审查项目、项目审查、review、审计、质量检查、审查报告、给我审一下、打个分、git 审查、命名审查、敏感信息、密钥泄漏、验收一下"时使用。按文档完整性、命名与存放、修改留痕、git 规范、敏感信息、代码可移植性六维透明扣分，产出按优先级排序的整改清单（支持 --out 落盘与 --scan 批量）。新项目 project-init 后必跑一次留基线分。
 ---
 
 # project-review —— 项目规范审查（六维评分 + 审计报告）
@@ -71,7 +71,7 @@ python "<本skill目录>/scripts/review_project.py" "<项目目录>" --json     
 ## 自测
 
 ```bash
-python scripts/review_project.py /tmp/pi-test          # 刚初始化未填模板的项目应 B/A 级（占位被点名）
+python scripts/review_project.py "%TEMP%\pi-test"       # Windows（POSIX 用 /tmp/pi-test）；刚初始化未填模板的项目应 B/A 级（占位被点名）
 # 构造: commit -m "update"、改 docs 不记日志、功能标"测试通过"但测试表空、
 #       code 放 api_key = "sk-…" 与 C:/Users/... 硬编码、docs 放 .py 与两份同内容 md、
 #       git add .env 与 30MB 大文件

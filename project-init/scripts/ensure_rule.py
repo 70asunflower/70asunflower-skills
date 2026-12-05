@@ -37,15 +37,23 @@ def targets() -> list[tuple[str, Path]]:
         ("codex", HOME / ".codex", "AGENTS.md"),
         ("zcode", HOME / ".zcode", "AGENTS.md"),
         ("gemini", HOME / ".gemini", "GEMINI.md"),
-        ("workbuddy", HOME / ".workbuddy", "MEMORY.md"),
         ("dsh", HOME / ".dsh", "AGENTS.md"),
+        ("qoder", HOME / ".qoder-cn", "AGENTS.md"),
+        ("qoder-intl", HOME / ".qoder", "AGENTS.md"),
     ]
     for name, base, fn in cands:
         if base.is_dir():
             out.append((name, base / fn))
-    # WorkBuddy 海外版：用户级记忆在 ~/.workbuddy-ai/user-<uuid>-personal/MEMORY.md
-    for p in sorted((HOME / ".workbuddy-ai").glob("user-*/MEMORY.md")):
-        out.append(("workbuddy-ai", p))
+    # WorkBuddy 国内/海外版：用户级记忆在 user-*-personal/MEMORY.md，旧版回退根 MEMORY.md
+    for wb_name, wb_dir in (("workbuddy", HOME / ".workbuddy"), ("workbuddy-ai", HOME / ".workbuddy-ai")):
+        if not wb_dir.is_dir():
+            continue
+        hits = sorted(wb_dir.glob("user-*/MEMORY.md"))
+        if hits:
+            for p in hits:
+                out.append((wb_name, p))
+        elif (wb_dir / "MEMORY.md").exists():
+            out.append((wb_name, wb_dir / "MEMORY.md"))
     return out
 
 

@@ -16,14 +16,32 @@ const END = '<!-- lulu-companion:end -->';
 const RULES_FILE = path.join(__dirname, 'AGENT-RULES.md');
 
 const HOME = os.homedir();
+
+function globUserMemory(baseDir) {
+  if (!fs.existsSync(baseDir)) return [];
+  const hits = [];
+  for (const ent of fs.readdirSync(baseDir, { withFileTypes: true })) {
+    if (ent.isDirectory() && /^user-.*-personal$/.test(ent.name)) {
+      hits.push(path.join(baseDir, ent.name, 'MEMORY.md'));
+    }
+  }
+  if (hits.length === 0) {
+    const legacy = path.join(baseDir, 'MEMORY.md');
+    if (fs.existsSync(legacy)) hits.push(legacy);
+  }
+  return hits;
+}
+
 const TARGETS = [
   { name: 'the agent runtime (DSH)', file: path.join(HOME, '.dsh', 'AGENTS.md') },
   { name: 'Codex', file: path.join(HOME, '.codex', 'AGENTS.md') },
-  { name: 'Gemini CLI', file: path.join(HOME, '.gemini', 'GEMINI.md') },
+  { name: 'Gemini CLI / Antigravity', file: path.join(HOME, '.gemini', 'GEMINI.md') },
   { name: 'ZCode', file: path.join(HOME, '.zcode', 'AGENTS.md') },
   { name: 'Claude Code', file: path.join(HOME, '.claude', 'CLAUDE.md') },
-  { name: 'WorkBuddy', file: path.join(HOME, '.workbuddy', 'AGENTS.md') },
-  { name: 'WorkBuddy 海外版', file: path.join(HOME, '.workbuddy-ai', 'AGENTS.md') },
+  { name: 'Qoder', file: path.join(HOME, '.qoder-cn', 'AGENTS.md') },
+  { name: 'Qoder 国际版', file: path.join(HOME, '.qoder', 'AGENTS.md') },
+  ...globUserMemory(path.join(HOME, '.workbuddy')).map((file) => ({ name: 'WorkBuddy', file })),
+  ...globUserMemory(path.join(HOME, '.workbuddy-ai')).map((file) => ({ name: 'WorkBuddy 海外版', file })),
 ];
 
 function readRules() {

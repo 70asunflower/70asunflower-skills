@@ -32,7 +32,7 @@ node <本技能目录>/install-rules.js          # 先预演，看会改哪些�
 node <本技能目录>/install-rules.js --apply  # 确认后写入
 ```
 
-规则块用 `<!-- lulu-companion:begin -->` 包裹，重复执行只替换不重复追加。目标文件：`~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md`、`~/.gemini/GEMINI.md`、`~/.zcode/AGENTS.md`、`~/.claude/CLAUDE.md`、`~/.workbuddy/AGENTS.md`。文件不存在就跳过，不新建。
+规则正文在 `AGENT-RULES.md`，以 `<!-- lulu-companion:begin -->` 包裹，重复执行只替换不重复追加。目标文件：`~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md`、`~/.gemini/GEMINI.md`、`~/.zcode/AGENTS.md`、`~/.claude/CLAUDE.md`、`~/.qoder-cn/AGENTS.md`、`~/.qoder/AGENTS.md`、`~/.workbuddy{,-ai}/user-*-personal/MEMORY.md`。文件不存在就跳过，不新建。
 
 **写全局文件属于对用户环境的改动，先问一句再 `--apply`。**
 
@@ -44,7 +44,7 @@ node <本技能目录>/install-rules.js --apply  # 确认后写入
 
 ## 二、日常任务（一条命令搞定）
 
-`lulu` 在 lulu-companion 仓库根目录；没有这个命令时用 `node scripts/lulu.js`。
+`lulu` 命令来自本机安装的 lulu-companion 桌面应用仓库（已在 PATH 时直接调 `lulu`，否则调 `<lulu-companion 应用仓库>/scripts/lulu.js`，或直接走第五节 HTTP API）。
 
 | 时机 | 命令 |
 |---|---|

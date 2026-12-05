@@ -11,7 +11,7 @@ MCP server with **135 tools** (trips, days, places, itinerary timing, budgets, p
 reservations, transit, maps). This skill is the complete runbook: **start it, drive it,
 shut it down.**
 
-**Skill folder:** 本技能目录（各 runtime 的 `skills/trek-mcp-ops/`，junction 到仓库 `70asunflower-skills/trek-mcp-ops/`）
+**Skill folder:** 本技能目录（各 runtime 的 `skills/trek-mcp-ops/`，junction 到主库 `hub/trek-mcp-ops/`）
 Run every command from that folder. The two `.cmd` launchers find Node themselves, so
 you never need a Node path and `node` does not have to be on PATH.
 
@@ -77,7 +77,7 @@ Chinese text or long descriptions.
 :: args.json
 { "title": "上海周末一日游", "currency": "CNY", "description": "..." }
 
-trek-call.cmd create_trip @C:\Users\qilin\AppData\Local\Temp\args.json
+trek-call.cmd create_trip @%TEMP%\args.json
 ```
 
 This bridge talks to the local proxy directly, so it works **in any conversation with no
@@ -206,9 +206,7 @@ containers or WSL distros running — in that case run `docker compose down` alo
 
 - **`sleep` does not exist** (`sleep: command not found`). Do not put rate-limit sleeps in
   loops — either drop them or space calls out across separate commands.
-- **`rm` needs absolute paths.** The safe-delete wrapper rejects relative ones
-  (`relative path rejected (must be absolute)`), so `rm -f _tmp.json` silently fails.
-  Use `rm -f "C:/full/path/_tmp.json"`.
+- **Cleaning temp files:** follow the global recycle-bin rule (or write temporary JSON payloads into `%TEMP%` and let the OS clean them rather than running permanent `rm -f`).
 - **Shell functions run in the default cwd**, not the directory you `cd`'d into earlier in
   the pipeline — temp files land in the workspace root. Write scratch files with explicit
   absolute paths, and clean them up the same way.
@@ -220,7 +218,7 @@ containers or WSL distros running — in that case run `docker compose down` alo
 Paths are resolved at runtime — no Node version, Docker path or deploy folder is
 hardcoded. Override any of them with `TREK_DEPLOY_DIR`, `TREK_PROXY_CONFIG`,
 `TREK_DOCKER_CLI`, `TREK_DOCKER_DESKTOP`, or with
-`C:\Users\qilin\.workbuddy\trek-mcp-ops.json`.
+`%USERPROFILE%\.workbuddy\trek-mcp-ops.json`.
 
 OAuth credentials live **outside** this skill in `proxy-config.json` (inside the TREK
 deploy folder) and are deliberately never bundled here. On a fresh machine copy

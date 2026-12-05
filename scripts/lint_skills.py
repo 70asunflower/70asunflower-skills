@@ -23,10 +23,11 @@
   W3  description 和正文都没有说明「何时用」，触发准确率会低
   W4  references/ 或 templates/ 里有文件，正文从没提过（agent 不知道它存在）
       （description 里写了 Triggers/触发词，或正文有「何时使用」段，都算合格）
-  W5  「何时用/Triggers」标记落在 description 第 250 字之后
-      （ZCode 呈现 description 时截到 ~250 字符，窗口外的触发句模型看不到）
+  W5  「何时用/Triggers」标记落在 description 第 210 字之后
+      （ZCode 呈现 description 时截到 ~250 字符，标记太靠后会导致触发词被截断）
   W6  references/、templates/ 里的 md 内链到别的 md（references 须一层深度）
   W7  references/、templates/ 里超过 100 行的 md 顶部没有目录
+  W8  SKILL.md 超过 20 KB（即使行数 <300，超长单段也会吃掉过多上下文）
 
 退出码：0 无 error；1 有 error；--strict 下 warning 也算失败。
 """
@@ -37,14 +38,16 @@ import sys
 import pathlib
 
 HUB = pathlib.Path(__file__).resolve().parent.parent
+VENDOR = HUB.parent / "vendor"
 SKIP_DIRS = {"scripts", "archive", "templates", ".git", ".github", "docs", "node_modules"}
 MAX_LINES = 300
+MAX_BYTES = 20 * 1024
 DESC_MIN, DESC_MAX = 80, 600
-TRIGGER_WIN = 250   # ZCode 呈现 description 时截到 ~250 字符，触发句必须在窗口内
+TRIGGER_WIN = 210   # ZCode 呈现 description 时截到 ~250 字符，触发标记须在前 210 字内以保触发词完整可见
 WHEN_RE = re.compile(r"何时使用|when to use|使用场景|触发条件|什么时候用", re.I)
 # description 里带这些标记，等于已经写清楚了「何时用」
-TRIGGER_RE = re.compile(r"trigger|触发|当用户|use (this|it)( skill)?\s+when|use when|whenever|适用于|用于", re.I)
-REF_RE = re.compile(r"`((?:scripts|references|templates|assets|examples|locales)/[^`\s]+)`")
+TRIGGER_RE = re.compile(r"triggers?:|触发|当用户|use (this|it)( skill)?\s+when|use when|use on|whenever|适用于", re.I)
+REF_RE = re.compile(r"`((?:scripts|references|templates|assets|examples)/[^`\s]+)`")
 # 官方 best practices：references 保持一层深度；>100 行的参考文件顶部放目录
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 TOC_RE = re.compile(r"^#{1,4}\s*(contents|table of contents|toc|目录|大纲|索引)\b", re.I | re.M)
@@ -132,6 +135,8 @@ def check_skill(d: pathlib.Path) -> tuple[list[str], list[str]]:
     n = len(text.splitlines())
     if n > MAX_LINES:
         warns.append(f"W1 {n} 行，超过 {MAX_LINES} 行，考虑拆到 references/ 或 scripts/")
+    if len(raw) > MAX_BYTES:
+        warns.append(f"W8 {len(raw) / 1024:.1f} KB，超过 {MAX_BYTES // 1024} KB，单段过密也会挤占上下文，考虑下沉细节到 references/")
 
     junk = [p.name for p in d.rglob("*") if p.name in JUNK]
     if junk:
@@ -241,7 +246,12 @@ def main(argv):
         d for d in HUB.iterdir()
         if d.is_dir() and not d.name.startswith(".") and d.name not in SKIP_DIRS
     )
-    if not check_all and not args:
+    if check_all and VENDOR.is_dir():
+        dirs.extend(sorted(
+            d for d in VENDOR.iterdir()
+            if d.is_dir() and not d.name.startswith(".") and d.name not in SKIP_DIRS
+        ))
+    elif not check_all and not args:
         keep = own_skills()
         if keep:
             dirs = [d for d in dirs if d.name in keep]

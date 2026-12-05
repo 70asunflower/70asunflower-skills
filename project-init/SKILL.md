@@ -37,7 +37,7 @@ python "<本skill>/scripts/ensure_rule.py"          # 先看哪些 agent 没登�
 python "<本skill>/scripts/ensure_rule.py" --apply  # 写入
 ```
 
-规则正文的唯一来源是 `assets/global-rule.md`；脚本把它按 `<!-- BEGIN project-init-rule -->` 标记块写进各 agent 的全局文件（Claude `~/.claude/CLAUDE.md`、Codex `~/.codex/AGENTS.md`、ZCode `~/.zcode/AGENTS.md`、Gemini `~/.gemini/GEMINI.md`、WorkBuddy 国内版 `~/.workbuddy/MEMORY.md`、海外版 `~/.workbuddy-ai/user-*/MEMORY.md`）。**幂等**：同内容跳过，规则改了就地替换标记块，不碰文件其他内容。只处理已存在的 agent 目录，不凭空造文件。
+规则正文的唯一来源是 `assets/global-rule.md`；脚本把它按 `<!-- BEGIN project-init-rule -->` 标记块写进各 agent 的全局文件（Claude `~/.claude/CLAUDE.md`、Codex `~/.codex/AGENTS.md`、ZCode `~/.zcode/AGENTS.md`、Gemini/Antigravity `~/.gemini/GEMINI.md`、dsh `~/.dsh/AGENTS.md`、Qoder `~/.qoder{,-cn}/AGENTS.md`、WorkBuddy 国内/海外版 `~/.workbuddy{,-ai}/user-*/MEMORY.md`）。**幂等**：同内容跳过，规则改了就地替换标记块，不碰文件其他内容。只处理已存在的 agent 目录，不凭空造文件。
 
 跑完向用户说一句「已把新建项目规则写进 N 个 agent 的全局记忆」，不要静默。
 

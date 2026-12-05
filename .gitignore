@@ -1,4 +1,4 @@
-node_modules/ 
+node_modules/
 # Python
 __pycache__/
 *.py[cod]
@@ -6,6 +6,12 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+
+# Runtime logs & temp artifacts
+*.log
+*.err
+*.bak
+*.nudge.jsonl
 
 # IDE
 .vscode/
