@@ -148,14 +148,19 @@ def api_request(method, path, body=None):
 
 
 def append_blocks(children, silent=False):
-    """Append a list of blocks to the page."""
+    """Append a list of blocks to the page.
+
+    Returns:
+        True if Notion confirmed the append, False otherwise (callers use this
+        to decide whether to back the content up locally).
+    """
     if not children:
         print("OK|没有内容可追加")
-        return
+        return False
     result = api_request("PATCH", f"blocks/{_active_page_id}/children", {"children": children})
     if result.get("error"):
         _emit_error(result)
-        return
+        return False
     results_list = result.get("results", children)
     block_count = len(results_list)
 
@@ -165,6 +170,7 @@ def append_blocks(children, silent=False):
 
     if not silent:
         print(f"OK|已记录到 Notion，共 {block_count} 个 blocks")
+    return True
 
 
 def get_children(page_id=None, start_cursor=None, page_size=100, silent=False):
@@ -438,16 +444,17 @@ def get_last_callout_block():
 
 
 def append_to_block(block_id, children, silent=False):
-    """Append children to a specific block (not the page)."""
+    """Append children to a specific block (not the page). Returns True on success."""
     if not children:
         print("OK|没有内容可追加")
-        return
+        return False
     result = api_request("PATCH", f"blocks/{block_id}/children", {"children": children})
     if result.get("error"):
         _emit_error(result)
-        return
+        return False
     if not silent:
         print(f"OK|已追加到 Notion，共 {len(children)} 段")
+    return True
 
 
 def update_block_caption(block_id, block_type, caption_text, silent=False):

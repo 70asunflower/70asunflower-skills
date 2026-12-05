@@ -2,6 +2,7 @@
 import os
 import sys
 import json
+import time
 import argparse
 
 sys.stdout.reconfigure(encoding='utf-8')
@@ -17,6 +18,7 @@ from core.dispatch import (
     check_need_day_separator, build_blocks_for_type, parse_format_line,
     set_api_funcs,
 )
+from core import backup as _backup
 
 # Client (connects to user-specific Notion config)
 from notion_client import (
@@ -33,6 +35,63 @@ set_api_funcs(_upload_file_fn, _get_children_fn)
 
 PENDING_CONTENT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".pending_content.txt")
 PENDING_IMAGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".pending_image.jpg")
+PENDING_TTL_SECONDS = 3600  # leftover staging content older than this is archived
+
+
+# ---- Local backup helpers (Notion is a copy, never the only copy) ----
+
+def _page_label(page_name):
+    return page_name or "默认页"
+
+
+def _clear_pending_file():
+    """Remove the staging file — only call once the outcome is known."""
+    try:
+        if os.path.exists(PENDING_CONTENT_FILE):
+            os.remove(PENDING_CONTENT_FILE)
+    except Exception:
+        pass
+
+
+def _read_pending(stale_kind="idea"):
+    """Read the staging file, archiving leftovers that are too old to be current.
+
+    A run killed mid-request leaves the file behind (that is the point: the
+    content survives). But a stale file must never be silently attached to a
+    later message, so anything older than PENDING_TTL is moved to failed/.
+    """
+    if not os.path.exists(PENDING_CONTENT_FILE):
+        return None
+    try:
+        age = time.time() - os.path.getmtime(PENDING_CONTENT_FILE)
+        if age > PENDING_TTL_SECONDS:
+            with open(PENDING_CONTENT_FILE, "r", encoding="utf-8") as f:
+                stale = f.read().strip()
+            if stale:
+                _backup.failed(stale, stale_kind, label="残留待同步",
+                               error=f"超过 {PENDING_TTL_SECONDS // 60} 分钟未同步")
+            _clear_pending_file()
+            return None
+        with open(PENDING_CONTENT_FILE, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return None
+
+
+def _commit(blocks, content, kind, label, page_name, ok_msg="OK|已记录到 Notion ✅"):
+    """Append to Notion, then mirror the exact content into the local backup.
+
+    On failure the raw content goes to <backup>/failed/ so nothing is lost.
+    Returns True when the Notion append succeeded.
+    """
+    page = _page_label(page_name)
+    if append_blocks(blocks, silent=True):
+        _backup.text(content, kind, label=label, page=page)
+        print(ok_msg)
+        return True
+    raw = _backup.failed(content, kind, label=label, page=page)
+    print(f"ERROR| 同步到 Notion 失败，内容已备份到本地：{raw}")
+    return False
 
 
 # ---- Command handlers ----
@@ -48,11 +107,15 @@ def cmd_record(args):
     elif args.content:
         full_content = " ".join(args.content)
     elif os.path.exists(PENDING_CONTENT_FILE):
-        with open(PENDING_CONTENT_FILE, "r", encoding="utf-8") as f:
-            full_content = f.read().strip()
-        os.remove(PENDING_CONTENT_FILE)
+        # Keep the staging file until the append outcome is known — a killed or
+        # failed run must never silently lose the content.
+        full_content = _read_pending(args.type) or ""
     else:
         full_content = ""
+    if not full_content.strip():
+        _clear_pending_file()
+        print("OK|没有内容可记录")
+        return
     blocks = []
 
     if check_need_day_separator():
@@ -80,23 +143,26 @@ def cmd_record(args):
             blocks.extend(build_blocks_for_type(args.type, "\n".join(content_lines)))
 
     if not blocks:
+        _clear_pending_file()
         print("OK|没有内容可记录")
         return
 
-    append_blocks(blocks, silent=True)
     type_label = cfg["label"]
     if args.type in ("todo", "done"):
         count = len([b for b in blocks if b.get("type") == "to_do"])
-        print(f"OK|已记录到 Notion，共 {count} 条{type_label}")
+        ok_msg = f"OK|已记录到 Notion，共 {count} 条{type_label}"
     else:
-        print(f"OK|已记录到 Notion，共 {len(blocks)} 条 ✅")
+        ok_msg = f"OK|已记录到 Notion，共 {len(blocks)} 条 ✅"
+
+    _commit(blocks, full_content, args.type, type_label, args.page, ok_msg=ok_msg)
+    _clear_pending_file()
 
 
 def cmd_heading(args):
     set_active_page(args.page)
-    blocks = [build_heading(args.level, " ".join(args.content))]
-    append_blocks(blocks, silent=True)
-    print("OK|已记录到 Notion ✅")
+    text = " ".join(args.content)
+    _commit([build_heading(args.level, text)], text,
+            "heading", f"H{args.level} 标题", args.page)
 
 
 def cmd_divider(args):
@@ -109,8 +175,9 @@ def cmd_list(args):
     set_active_page(args.page)
     builder = build_bullet if args.kind == "bullet" else build_numbered
     blocks = [builder(text) for text in args.content]
-    append_blocks(blocks, silent=True)
-    print("OK|已记录到 Notion ✅")
+    label = "列表" if args.kind == "bullet" else "编号列表"
+    _commit(blocks, "\n".join(f"- {t}" for t in args.content),
+            "list", label, args.page)
 
 
 def cmd_toggle(args):
@@ -124,14 +191,13 @@ def cmd_toggle(args):
             print("ERROR| 无效的 toggle 数据")
             return
     blocks = [build_toggle(data["title"], data.get("children"))]
-    append_blocks(blocks, silent=True)
-    print("OK|已记录到 Notion ✅")
+    _commit(blocks, data["title"], "toggle", "折叠块", args.page)
 
 
 def cmd_image(args):
-    """Upload an image and append to Notion page."""
+    """Upload an image and append to Notion page, then mirror it to the local backup."""
     set_active_page(args.page)
-    path = " ".join(args.path)
+    path = " ".join(args.path).strip()
     blocks = []
 
     if check_need_day_separator():
@@ -140,18 +206,35 @@ def cmd_image(args):
     # Resolve caption: --caption argument takes priority, fall back to
     # .pending_content.txt for long captions (avoids shell escaping issues).
     caption = args.caption
-    if caption is None and os.path.exists(PENDING_CONTENT_FILE):
-        with open(PENDING_CONTENT_FILE, "r", encoding="utf-8") as f:
-            caption = f.read().strip()
-        os.remove(PENDING_CONTENT_FILE)
+    if caption is None:
+        caption = _read_pending("image")
 
     # Build image block using build_blocks_for_type which handles upload
     image_blocks = build_blocks_for_type("image", path, image_caption=caption)
+
+    if not image_blocks:
+        # Upload/path failed — keep the file itself, not just a note about it.
+        saved = _backup.image(path, page=_page_label(args.page), caption=caption,
+                              status="⚠️ 未同步")
+        _clear_pending_file()
+        print(f"ERROR| 图片未能同步，文件已本地留存：{saved}")
+        return
+
     blocks.extend(image_blocks)
 
-    if blocks:
-        append_blocks(blocks, silent=True)
-        print("OK|已记录图片到 Notion ✅")
+    if not append_blocks(blocks, silent=True):
+        saved = _backup.image(path, page=_page_label(args.page), caption=caption,
+                              status="⚠️ 未同步")
+        _clear_pending_file()
+        print(f"ERROR| 图片同步失败，文件已本地留存：{saved}")
+        return
+
+    _clear_pending_file()
+    saved = _backup.image(path, page=_page_label(args.page), caption=caption)
+    msg = "OK|已记录图片到 Notion ✅"
+    if saved and saved.startswith("images/"):
+        msg += f"（已备份 {saved}）"
+    print(msg)
 
 
 def cmd_caption(args):
@@ -165,18 +248,18 @@ def cmd_caption(args):
     elif args.content:
         content = " ".join(args.content).strip()
     elif os.path.exists(PENDING_CONTENT_FILE):
-        with open(PENDING_CONTENT_FILE, "r", encoding="utf-8") as f:
-            content = f.read().strip()
-        os.remove(PENDING_CONTENT_FILE)
+        content = _read_pending("caption") or ""
     else:
         content = ""
 
     if not content:
+        _clear_pending_file()
         print("OK|没有内容可追加")
         return
 
     last_callout = get_last_callout_block()
     if not last_callout:
+        _clear_pending_file()
         print("ERROR| Notion 页面上没有记录，无法追加")
         return
 
@@ -184,8 +267,14 @@ def cmd_caption(args):
     paragraphs = [p.strip() for p in content.split("\n") if p.strip()]
     children = [build_paragraph(p, color="gray") for p in paragraphs]
 
-    append_to_block(block_id, children, silent=True)
-    print("OK|已追加到上一条记录 ✅")
+    if append_to_block(block_id, children, silent=True):
+        _backup.text(content, "caption", label="补充", page=_page_label(args.page))
+        _clear_pending_file()
+        print("OK|已追加到上一条记录 ✅")
+    else:
+        raw = _backup.failed(content, "caption", label="补充", page=_page_label(args.page))
+        _clear_pending_file()
+        print(f"ERROR| 追加失败，内容已备份到本地：{raw}")
 
 
 def cmd_undo(args):

@@ -28,10 +28,10 @@ description: "Sync IM messages to Notion via Notion API (append-only, pure stdli
 
 ```text
 scripts/
-├── core/ (blocks.py, dispatch.py)   # 通用模块
+├── core/ (blocks.py, dispatch.py, backup.py)   # 通用模块
 ├── user/ (pages.json, lifeos/)      # 个人配置（不入库）
 ├── record.py / os_entry.py / os_parser.py / notion_client.py
-└── check_config.py / search_notes.py / summary.py
+└── check_config.py / search_notes.py / summary.py / selftest.py
 ```
 
 ## Page Sync 命令速查
@@ -70,4 +70,6 @@ python scripts/summary.py {monthly|quote}
 - **正文传参走文件**：Page Sync 正文一律写入**本技能 `scripts/` 目录下的 `.pending_content.txt`** 再跑 `record.py`，禁止命令行传长文本（防 PowerShell `$` 展开与引号转义）；写工作区根目录会读空。
 - **只追加不破坏**：除显式 `undo` 外，绝不修改或删除已有 Notion 块。
 - **输出前缀协议**：`OK|message` 转述成功；`ERROR|CONFIG` 引导配置；`ERROR|AUTH` 检查 Token 与页面 Connections 授权；`ERROR|RATE_LIMIT` 提示稍后；`ERROR|NETWORK` 提示重试。
+- **本地备份自动做，别重复写**：Page Sync 每条成功写入的内容镜像到 `P:/my_project/notion-backup/`（`NOTION_BACKUP_DIR` 可覆盖）——`内容备份.md` 只增不减、`images/` 存原件且文件名=上传时间、`failed/` 存未同步原文（标 ⚠️）。`.pending_content.txt` 只在结果确定后删，>1h 残留归档；图片上传失败也留原件；空内容不建块；备份失败不阻断同步；`undo` 不回滚备份。OS 管道不备份。
+- **改脚本必跑自检**：动过 `record.py` / `notion_client.py` / `core/backup.py` 就跑 `python scripts/selftest.py`（16 例，离线、不写 Notion、不污染真备份）。
 - **OS Sync 细则**：消息以 `os ` 开头时读取 `references/lifeos.md` 执行。
