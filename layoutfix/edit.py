@@ -33,7 +33,7 @@ MOVABLE = ("rect", "text", "polyline", "line", "path", "g",
 # 这些属性必须写进内联 style，不能写呈现属性（CSS 会压过呈现属性）
 STYLE_PROPS = {"font-size", "font-family", "font-weight", "font-style",
                "fill", "stroke", "stroke-width", "opacity", "text-anchor",
-               "letter-spacing", "dominant-baseline"}
+               "letter-spacing", "dominant-baseline", "visibility"}
 
 # 这几个在 CSS 里不能裸写数值，必须带单位
 NEEDS_PX = {"font-size", "letter-spacing"}
@@ -255,15 +255,19 @@ def inventory(raw: str) -> list[dict]:
             continue
         n = counters.get(t["name"], 0)
         counters[t["name"]] = n + 1
-        inner = re.sub(r"<[^>]*>", "", raw[t["end"]:t["end"] + 400])
-        inner = inner.split("</text>")[0] if t["name"] == "text" else ""
-        out.append({
+        inner = _inner_text(raw, t) if t["name"] == "text" else ""
+        gid = _attr(t["text"], "id")
+        hint = (inner[:24] if inner
+                else f'{_attr(t["text"], "x") or "?"},{_attr(t["text"], "y") or "?"}')
+        item = {
             "eid": f'{t["name"]}:{n}', "tag": t["name"],
             "locked": is_backdrop(t, box),
             "x": _attr(t["text"], "x"), "y": _attr(t["text"], "y"),
-            "hint": (re.sub(r"\s+", " ", inner).strip()[:24] if inner.strip()
-                     else f'{_attr(t["text"], "x") or "?"},{_attr(t["text"], "y") or "?"}'),
-        })
+            "hint": hint,
+        }
+        if gid:
+            item["gid"] = gid
+        out.append(item)
     return out
 
 
@@ -353,14 +357,21 @@ def apply_set(raw: str, eid: str, attrs: dict) -> str:
 # --------------------------------------------------------------------------
 # 图层顺序（z-order）
 # --------------------------------------------------------------------------
+def _is_hidden_tag(tag_text: str) -> bool:
+    st = _get_style(tag_text)
+    vis = (st.get("visibility") or _attr(tag_text, "visibility") or "").strip().lower()
+    disp = (st.get("display") or _attr(tag_text, "display") or "").strip().lower()
+    return vis == "hidden" or disp == "none"
+
+
 def _build_tree(raw: str) -> dict:
     """把标签扫成一棵树，记录每个可移动元素的完整范围（含子元素）。
 
     只靠 iter_tags 的 start/end 只能拿到开标签；搬动图层必须搬整块，
     否则 <text> 的内容或 <g> 的子元素会被留在原地。
     """
-    root = {"name": "#root", "start": 0, "end": len(raw), "children": [],
-            "eid": None, "path": ""}
+    root = {"name": "#root", "start": 0, "open_end": 0, "end": len(raw),
+            "text": "", "children": [], "eid": None, "path": "", "hidden": False}
     stack = [root]
     counters: dict[str, int] = {}
     for t in iter_tags(raw):
@@ -368,8 +379,9 @@ def _build_tree(raw: str) -> dict:
             if len(stack) > 1 and stack[-1]["name"] == t["name"]:
                 stack.pop()["end"] = t["end"]
             continue
-        node = {"name": t["name"], "start": t["start"], "end": None,
-                "children": [], "eid": None,
+        node = {"name": t["name"], "start": t["start"], "open_end": t["end"],
+                "end": None, "text": t["text"], "children": [], "eid": None,
+                "hidden": _is_hidden_tag(t["text"]),
                 "path": f'{stack[-1]["path"]}.{len(stack[-1]["children"])}'.lstrip(".")}
         gid = _attr(t["text"], "id")
         if gid:
@@ -484,8 +496,9 @@ def move_to_index(raw: str, eid: str, idx: int) -> str:
     return _reorder(raw, eid, idx)[0]
 
 
-def set_order(fig: Path, eid: str, mode: str) -> dict:
+def set_order(fig: Path, eid: str, mode: str, expect: str | None = None) -> dict:
     raw = read_raw(fig)
+    _guard(raw, eid, expect)
     _backup(fig, raw)
     root = _build_tree(raw)
     parent, _ = _find_parent(root, eid)
@@ -501,6 +514,9 @@ def set_order(fig: Path, eid: str, mode: str) -> dict:
     # 记下方向：to 只是下标，界面上要显示"置顶/上移"得靠 mode
     op = {"id": eid, "op": "order", "mode": mode, "parent": parent.get("path", ""),
           "from": old_i, "to": new_i}
+    lbl = _text_label(raw, eid)
+    if lbl:
+        op["label"] = lbl
     # 元素编号按文档顺序算，挪完位置全图编号都会前后移。
     # 记下新编号：界面靠它跟上选中，清单里显示它才对得上文件现状。
     op["eid_after"] = _eid_at(fig, op["parent"], new_i)
@@ -583,7 +599,7 @@ def read_ops(fig: Path) -> list[dict]:
             continue
         try:
             obj = json.loads(line)
-            if isinstance(obj, dict) and obj.get("id"):
+            if isinstance(obj, dict) and (obj.get("id") or obj.get("op")):
                 ops.append(obj)
         except (ValueError, TypeError):
             continue
@@ -606,8 +622,8 @@ def _inner_text(raw: str, t: dict) -> str:
     """元素内部的可见文字（去掉 tspan 等标签、压平空白）。"""
     if t["name"] != "text":
         return ""
-    s0, e0 = _text_region(raw, t)
-    inner = raw[t["end"]:e0 - len("</text>")] if e0 > t["end"] else ""
+    s0, e0, close_start = _text_region_parts(raw, t)
+    inner = raw[t["end"]:close_start] if close_start > t["end"] else ""
     return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", "", inner)).strip()
 
 
@@ -710,14 +726,21 @@ def _xml_escape(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def _text_region_parts(raw: str, t: dict) -> tuple[int, int, int]:
+    """返回 (start, end, close_tag_start)；自闭合时 close_tag_start == end。"""
+    if t["text"].rstrip().endswith("/>"):
+        return t["start"], t["end"], t["end"]
+    m = re.search(r"</\s*(?:[\w.-]+:)?text\s*>", raw[t["end"]:])
+    if not m:
+        raise ValueError("找不到 </text>")
+    close_start = t["end"] + m.start()
+    return t["start"], t["end"] + m.end(), close_start
+
+
 def _text_region(raw: str, t: dict) -> tuple[int, int]:
     """<text> 元素全区域的字节范围（开标签 + 内容 + </text>；自闭合则只有标签）。"""
-    if t["text"].rstrip().endswith("/>"):
-        return t["start"], t["end"]
-    close = raw.find("</text>", t["end"])
-    if close < 0:
-        raise ValueError("找不到 </text>")
-    return t["start"], close + len("</text>")
+    s0, e0, _ = _text_region_parts(raw, t)
+    return s0, e0
 
 
 def _build_text_inner(tag: str, text: str, old_inner: str) -> str:
@@ -750,14 +773,17 @@ def _retext_raw(raw: str, eid: str, text: str) -> tuple[str, str]:
     t = _locate(raw, eid)
     if t["name"] != "text":
         raise ValueError(f"{eid} 不是文本元素")
-    s0, e0 = _text_region(raw, t)
-    old_inner = raw[t["end"]:e0 - len("</text>")] if e0 > t["end"] else ""
+    s0, e0, close_start = _text_region_parts(raw, t)
+    old_inner = raw[t["end"]:close_start] if close_start > t["end"] else ""
+    close_tag = raw[close_start:e0] if close_start < e0 else "</text>"
     tag = t["text"]
     inner = _build_text_inner(tag, text, old_inner)
     if tag.rstrip().endswith("/>"):
-        new_el = tag.rstrip()[:-2].rstrip() + ">" + inner + "</text>"
+        m_name = re.match(r"<\s*([\w:.-]+)", tag)
+        full_tag = m_name.group(1) if m_name else "text"
+        new_el = tag.rstrip()[:-2].rstrip() + ">" + inner + f"</{full_tag}>"
     else:
-        new_el = tag + inner + "</text>"
+        new_el = tag + inner + close_tag
     return raw[:s0] + new_el + raw[e0:], raw[s0:e0]
 
 
@@ -767,29 +793,80 @@ def set_text(fig: Path, eid: str, text: str,
     raw = read_raw(fig)
     _guard(raw, eid, expect)
     _backup(fig, raw)
+    old_lbl = _text_label(raw, eid)
     new, old_region = _retext_raw(raw, eid, str(text))
     if new == raw:
         raise RuntimeError("文本未变化")
     write_raw(fig, new)
     op = {"id": eid, "op": "set_text", "to": text, "from": old_region}
+    if old_lbl:
+        op["label"] = old_lbl
     append_op(fig, op)
     return op
 
 
-def _regroup_raw(raw: str, eids: list[str]) -> str:
-    """redo 用：在已还原的内容上按 eids 重新组合（拼接规则与 group_elements 一致）。"""
+def _group_raw(raw: str, eids: list[str]) -> tuple[str, str, str]:
+    """把同父的若干元素包进新 <g>；非相邻元素之间的未选中兄弟原样保留，绝不误删。
+    返回 (新全文, g_xml, parent_path)。"""
+    if len(eids) < 2:
+        raise ValueError("组合至少需要 2 个元素")
     root = _build_tree(raw)
+    parent_path = None
+    seen_eids: set[str] = set()
     nodes = []
     for eid in eids:
+        if eid in seen_eids:
+            continue
+        seen_eids.add(eid)
         node = _find_node(root, eid)
         if node is None or node.get("end") is None:
             raise KeyError(f"找不到元素 {eid}")
+        p, _ = _find_parent(root, eid)
+        pp = p.get("path", "") if p else ""
+        if parent_path is None:
+            parent_path = pp
+        elif pp != parent_path:
+            raise ValueError("只能组合同一父层级下的元素（先用图层树放到同一层）")
         nodes.append(node)
+    if len(nodes) < 2:
+        raise ValueError("组合至少需要 2 个不同元素")
     nodes.sort(key=lambda n: n["start"])
     inner = "\n  ".join(_region_of(raw, n) for n in nodes)
     g_xml = '<g data-ffgroup="1">\n  ' + inner + "\n</g>"
     first, last = nodes[0], nodes[-1]
-    return raw[:first["start"]] + g_xml + raw[last["end"]:]
+    # 收集选中元素之间的间隙：纯空白直接折叠，含未选中兄弟时保留在 <g> 之前
+    gaps = [raw[nodes[i]["end"]:nodes[i + 1]["start"]] for i in range(len(nodes) - 1)]
+    preserved = [g.strip() for g in gaps if g.strip()]
+    if preserved:
+        middle = "\n  ".join(preserved) + "\n  " + g_xml
+    else:
+        middle = g_xml
+    return raw[:first["start"]] + middle + raw[last["end"]:], g_xml, parent_path or ""
+
+
+def _regroup_raw(raw: str, eids: list[str]) -> str:
+    """redo 用：在已还原的内容上按 eids 重新组合（拼接规则与 group_elements 一致）。"""
+    new_raw, _, _ = _group_raw(raw, eids)
+    return new_raw
+
+
+def _ungroup_raw(raw: str, eid: str) -> str:
+    """拆掉一层 <g>，保留其内部全部子元素。"""
+    node = _tree_node(raw, eid)
+    if node is None or node["name"] != "g" or node.get("end") is None:
+        raise ValueError(f"{eid} 不是 <g>，无法解组")
+    if _attr(node.get("text") or "", "transform") is not None:
+        raise ValueError(f"{eid} 带 transform，解组会让子元素跳位——先清变换")
+    open_end = node["open_end"]
+    if open_end >= node["end"]:
+        inner = ""
+    else:
+        tail = raw[open_end:node["end"]]
+        m = re.search(r"</\s*(?:[\w.-]+:)?g\s*>\s*$", tail)
+        if not m:
+            raise ValueError(f"{eid} 缺少闭合 </g>")
+        inner = tail[:m.start()]
+    return raw[:node["start"]] + inner + raw[node["end"]:]
 
 
 def clean_ops(fig: Path) -> dict:
@@ -797,7 +874,8 @@ def clean_ops(fig: Path) -> dict:
 
     - 剔除零位移的 move（手抖落盘的 Δ0.00，纯噪声）；
     - 同元素**连续**同类 op 合并：move 累加位移（合并后净 0 连带剔除）、
-      set / set_text 取最后一条的 to（from 保持第一条，撤销仍回到最初）。
+      set 按属性键合并 to/from（to 取最新值、from 保留最早旧值）、
+      set_text 取最后一条的 to（from 保持第一条，撤销仍回到最初）。
     跨元素交错的不合并——合并是为可读，不是为改历史语义。
     """
     ops = read_ops(fig)
@@ -823,7 +901,18 @@ def clean_ops(fig: Path) -> dict:
                     prev["at"] = op.get("at", prev.get("at"))
                     stats["merged"] += 1
                 continue
-            # set / set_text：to 取最后一条（最终值），from 留第一条（最初值）
+            if kind == "set":
+                merged_to = dict(prev.get("to") or {})
+                merged_to.update(op.get("to") or {})
+                merged_from = dict(prev.get("from") or {})
+                for k, v in (op.get("from") or {}).items():
+                    merged_from.setdefault(k, v)
+                prev["to"] = merged_to
+                prev["from"] = merged_from
+                prev["at"] = op.get("at", prev.get("at"))
+                stats["merged"] += 1
+                continue
+            # set_text：to 取最后一条（最终值），from 留第一条（最初值）
             prev["to"] = op.get("to")
             prev["at"] = op.get("at", prev.get("at"))
             stats["merged"] += 1
@@ -833,38 +922,6 @@ def clean_ops(fig: Path) -> dict:
         _write_ops(fig, out)
     return {"removed": stats["removed"], "merged": stats["merged"],
             "before": len(ops), "after": len(out)}
-
-
-def apply_moves(raw: str, moves: list[dict]) -> str:
-    for m in moves:
-        raw = apply_move(raw, m["id"], float(m["dx"]), float(m["dy"]))
-    return raw
-
-
-def move_multi(fig: Path, moves: list[dict], note: str = "") -> dict:
-    """一次手势移动多个元素：记一条 move_multi op，撤销整体回退。
-    拆成 N 条单移 op 的话，Ctrl+Z 只退一个元素——比不改还糟。"""
-    moves = [{"id": m["id"], "dx": round(float(m["dx"]), 3),
-              "dy": round(float(m["dy"]), 3)} for m in moves]
-    if not moves:
-        raise ValueError("没有可移动的元素")
-    for m in moves:
-        if not (math.isfinite(m["dx"]) and math.isfinite(m["dy"])):
-            raise ValueError("位移必须是有限数值")
-    raw = read_raw(fig)
-    _backup(fig, raw)
-    new = apply_moves(raw, moves)
-    if new == raw:
-        raise RuntimeError("位移为 0，未改动")
-    write_raw(fig, new)
-    op = {"id": moves[0]["id"], "op": "move_multi", "n": len(moves), "moves": moves}
-    lbl = _text_label(raw, moves[0]["id"])
-    if lbl:
-        op["label"] = lbl
-    if note:
-        op["note"] = note
-    append_op(fig, op)
-    return op
 
 
 def move_multi(fig: Path, moves: list[dict], note: str = "") -> dict:
@@ -895,9 +952,12 @@ def move_multi(fig: Path, moves: list[dict], note: str = "") -> dict:
         raise ValueError("没有可应用的改动")
     raw = read_raw(fig)
     _backup(fig, raw)
-    for it in items:                      # set 旧值先记录，撤销按旧值还原
+    for it in items:                      # set 旧值与内容锚点先记录，撤销与重放均精确
+        t = _locate(raw, it["id"])
+        lbl = _inner_text(raw, t)[:16] if t["name"] == "text" else ""
+        if lbl:
+            it["label"] = lbl
         if "set" in it:
-            t = _locate(raw, it["id"])
             cur_style = _get_style(t["text"])
             it["set_from"] = {k: (cur_style.get(k) if k in STYLE_PROPS
                                   else _attr(t["text"], k)) for k in it["set"]}
@@ -911,9 +971,8 @@ def move_multi(fig: Path, moves: list[dict], note: str = "") -> dict:
         raise RuntimeError("未产生任何改动")
     write_raw(fig, new)
     op = {"id": items[0]["id"], "op": "move_multi", "n": len(items), "items": items}
-    lbl = _text_label(new, items[0]["id"])
-    if lbl:
-        op["label"] = lbl
+    if items[0].get("label"):
+        op["label"] = items[0]["label"]
     if note:
         op["note"] = note
     append_op(fig, op)
@@ -966,28 +1025,29 @@ def paste_element(fig: Path, xml: str, after_eid: str,
     node = _tree_node(raw, after_eid)
     if node is None or node.get("end") is None:
         raise KeyError(f"找不到锚点元素 {after_eid}")
-    if dx or dy:
-        xml = apply_move(xml, node["name"] + ":0", dx, dy)
-    parent, _ = _find_parent(_build_tree(raw), after_eid)
-    write_raw(fig, raw[:node["end"]] + xml + raw[node["end"]:])
-    tag_m = re.match(r"<\s*([\w:.-]+)", xml)
+    tag_m = re.match(r"\s*<\s*([\w:.-]+)", xml)
     ptag = tag_m.group(1).split(":")[-1] if tag_m else node["name"]
+    if dx or dy:
+        xml = apply_move(xml, f"{ptag}:0", dx, dy)
+    parent, _ = _find_parent(_build_tree(raw), after_eid)
+    new_raw = raw[:node["end"]] + xml + raw[node["end"]:]
+    write_raw(fig, new_raw)
     if ptag == node["name"]:
         # 锚点与粘贴体同标签且紧邻 → 计数器 = 锚点+1
         new_eid = f"{ptag}:{int(after_eid.rsplit(':', 1)[1]) + 1}"
     else:
         new_eid = None
-        root2 = _build_tree(read_raw(fig))
+        root2 = _build_tree(new_raw)
         p2 = _find_by_path(root2, parent.get("path", ""))
 
-        def _walk_eids(node):
-            for c in node["children"]:
+        def _walk_eids(nd):
+            for c in nd["children"]:
                 if c.get("eid"):
                     yield c
                 yield from _walk_eids(c)
         if p2:
             for c in _walk_eids(p2):
-                if c["name"] == ptag and _region_of(read_raw(fig), c) == xml:
+                if c["name"] == ptag and _region_of(new_raw, c) == xml:
                     new_eid = c["eid"]
                     break
     op = {"id": after_eid, "op": "add", "xml": xml, "parent": parent.get("path", ""),
@@ -997,44 +1057,27 @@ def paste_element(fig: Path, xml: str, after_eid: str,
 
 
 def group_elements(fig: Path, eids: list[str]) -> dict:
-    """把同父的若干元素包进一个新 <g>（占据成员整体的文档区间）。
+    """把同父的若干元素包进一个新 <g>（保留中间未选中兄弟）。
 
     撤销 = 整份文件恢复到组合前字节（parent_content_before）；
     重做 = 拿着 eids 在已还原的内容上重新组合——eids 在还原态下有效。
     """
     raw = read_raw(fig)
     _backup(fig, raw)
-    root = _build_tree(raw)
-    parent = None
-    parent_path = None
-    nodes = []
-    for eid in eids:
-        node = _find_node(root, eid)
-        if node is None or node.get("end") is None:
-            raise KeyError(f"找不到元素 {eid}")
-        p, _ = _find_parent(root, eid)
-        if parent_path is None:
-            parent, parent_path = p, p.get("path", "")
-        elif p.get("path", "") != parent_path:
-            raise ValueError("只能组合同一父层级下的元素（先用图层树放到同一层）")
-        nodes.append(node)
-    nodes.sort(key=lambda n: n["start"])
-    inner = "\n  ".join(_region_of(raw, n) for n in nodes)
-    g_xml = '<g data-ffgroup="1">\n  ' + inner + "\n</g>"
-    first, last = nodes[0], nodes[-1]
-    write_raw(fig, raw[:first["start"]] + g_xml + raw[last["end"]:])
+    new_raw, g_xml, parent_path = _group_raw(raw, eids)
+    write_raw(fig, new_raw)
     g_eid = None
-    root2 = _build_tree(read_raw(fig))
+    root2 = _build_tree(new_raw)
     p2 = _find_by_path(root2, parent_path)
 
-    def _walk_eids(node):
-        for c in node["children"]:
+    def _walk_eids(nd):
+        for c in nd["children"]:
             if c.get("eid"):
                 yield c
             yield from _walk_eids(c)
     if p2:
         for c in _walk_eids(p2):
-            if _region_of(read_raw(fig), c) == g_xml:
+            if _region_of(new_raw, c) == g_xml:
                 g_eid = c["eid"]
                 break
     if g_eid is None:
@@ -1050,13 +1093,8 @@ def ungroup_element(fig: Path, eid: str) -> dict:
     （子元素会跳位）——先在界面上把变换清掉。"""
     raw = read_raw(fig)
     _backup(fig, raw)
-    node = _tree_node(raw, eid)
-    if node is None or node["name"] != "g" or node.get("end") is None:
-        raise ValueError(f"{eid} 不是 <g>，无法解组")
-    if _attr(node["text"], "transform") is not None:
-        raise ValueError(f"{eid} 带 transform，解组会让子元素跳位——先清变换")
-    inner = raw[node["end"]:node["end"] - len("</g>")]
-    write_raw(fig, raw[:node["start"]] + inner + raw[node["end"]:])
+    new_raw = _ungroup_raw(raw, eid)
+    write_raw(fig, new_raw)
     op = {"id": eid, "op": "ungroup", "parent_content_before": raw}
     append_op(fig, op)
     return op
@@ -1066,7 +1104,7 @@ def tree_view(raw: str) -> list[dict]:
     """图层树：只列 MOVABLE 元素（含 g 嵌套），跳过 clipPath/mask/pattern/defs
     ——里面的裁剪矩形不是用户要操作的对象。"""
     root = _build_tree(raw)
-    SKIP_BRANCH = {"clipPath", "mask", "pattern", "defs"}
+    SKIP_BRANCH = {"clipPath", "mask", "pattern", "defs", "marker"}
 
     def walk(node):
         out = []
@@ -1094,20 +1132,16 @@ def redo_op(raw: str, op: dict) -> str:
         new, _ = _retext_raw(raw, op["id"], op.get("to") or "")
         return new
     if kind == "move_multi":
-        for it in op.get("items") or []:
-            if "dx" in it:
-                raw = apply_move(raw, it["id"], it["dx"], it["dy"])
+        for it in (op.get("items") or op.get("moves") or []):
+            if "dx" in it or "dy" in it:
+                raw = apply_move(raw, it["id"], float(it.get("dx") or 0), float(it.get("dy") or 0))
             if "set" in it:
                 raw = apply_set(raw, it["id"], it["set"])
         return raw
     if kind == "group":
         return _regroup_raw(raw, op.get("eids") or [])
     if kind == "ungroup":
-        node = _tree_node(raw, op["id"])
-        if node is None or node["name"] != "g":
-            raise KeyError(f"找不到 {op['id']}")
-        inner = raw[node["end"]:node["end"] - len("</g>")]
-        return raw[:node["start"]] + inner + raw[node["end"]:]
+        return _ungroup_raw(raw, op["id"])
     if kind == "add":
         node = _tree_node(raw, op["after_eid"])
         if node is None or node.get("end") is None:
@@ -1142,10 +1176,10 @@ def undo_last(fig: Path) -> dict | None:
         s0, e0 = _text_region(raw, t)
         write_raw(fig, raw[:s0] + last["from"] + raw[e0:])
     elif last.get("op") == "move_multi":
-        # 逆序逐项还原：位移取反、属性写回旧值——一次手势整体还原
-        for it in reversed(last.get("items") or []):
-            if "dx" in it:
-                raw = apply_move(raw, it["id"], -it["dx"], -it["dy"])
+        # 逆序逐项还原：位移取反、属性写回旧值——一次手势整体还原（兼容旧版 moves 字段）
+        for it in reversed(last.get("items") or last.get("moves") or []):
+            if "dx" in it or "dy" in it:
+                raw = apply_move(raw, it["id"], -float(it.get("dx") or 0), -float(it.get("dy") or 0))
             if "set" in it:
                 raw = apply_set(raw, it["id"], it.get("set_from") or {})
         write_raw(fig, raw)

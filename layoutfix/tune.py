@@ -176,7 +176,7 @@ fr.onload = async () => {
 
   const a = st();
   say('初始亮色：' + fmt(a), a.theme === 'light' && a.lightOn && !a.darkOn
-      && a.invDis && !a.invertClass && !a.invOn);
+      && a.invDis && !a.cls && !a.invOn);
 
   bd.click(); await sleep(120);
   const b = st();
@@ -270,6 +270,19 @@ def build_page(fig: Path, unit_mm: float) -> str:
                 .replace("{{UNIT_MM}}", repr(unit_mm)))
 
 
+def _touched_ids(ops: list[dict]) -> list[str]:
+    touched: set[str] = set()
+    for o in ops:
+        kind = o.get("op") or "move"
+        if kind in ("move", "set", "set_text") and o.get("id"):
+            touched.add(o["id"])
+        elif kind == "move_multi":
+            for it in (o.get("items") or o.get("moves") or []):
+                if it.get("id"):
+                    touched.add(it["id"])
+    return sorted(touched)
+
+
 def state_of(fig: Path) -> dict:
     rep = probe.run(fig)
     ops = edit.read_ops(fig)
@@ -282,9 +295,7 @@ def state_of(fig: Path) -> dict:
         # 同目录可切换的图：界面顶栏的下拉列表数据源
         "files": sorted(p.name for p in fig.parent.glob("*.svg")),
         # 字段叫 touched 而不是 pinned：它只是"你动过的元素"，不是"已定稿"。
-        # 早期版本在状态栏显示"已定稿 N"，但界面上没有任何入口能定稿，
-        # 数字永远是 0 或者等于改动数，属于承诺了不存在的能力。
-        "touched": sorted({o["id"] for o in ops if o.get("op") == "move"}),
+        "touched": _touched_ids(ops),
     }
 
 
@@ -403,7 +414,8 @@ def serve(fig: Path, port: int = 8770, open_browser: bool = True,
                     req = json.loads(self.rfile.read(n) or b"{}")
                     with lock:
                         f = get_fig()
-                        op = edit.set_order(f, req["id"], req["mode"])
+                        op = edit.set_order(f, req["id"], req["mode"],
+                                            expect=req.get("expect"))
                         stacks_for(f).clear()
                     self._send(json.dumps({"ok": True, "eid": op.get("eid_after")},
                                           ensure_ascii=False).encode("utf-8"))

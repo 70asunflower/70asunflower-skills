@@ -76,9 +76,9 @@ run(path, width_mm=None) -> dict     # 唯一对外入口，纯函数无副作�
 每条违例含 `code / severity / msg / eids / ffids / region`。
 
 内部三层，改动时别越界：
-- `parse_svg()` — 只读 SVG 源码，产出 rects / texts / arrows + 每个元素的 `ffid`
-- `load_geometry()` — 只读 MuPDF，产出 page_size / spans / items，**用完必须 `doc.close()`**
-- `check_*()` — 只吃上面两者的产出，不读文件
+- `parse_svg()` — 只读 SVG 源码，递归遍历产出 rects / texts / arrows / connectors + 每个元素的 `ffid`；解析 `<style>` 类规则与内联 `style`，累积祖先与自身 `transform="translate(...)"`，跳过 `<defs>`/`<marker>`/`<clipPath>`/`<mask>`/`<pattern>` 内的几何（仍按文档序递增 `ffid` 保证与 `edit.py` 编号一致）；`<path d="...">` 按 SVG 命令语义解析 `M/L/H/V/C/S/Q/T/A/Z`
+- `load_geometry()` — 只读 MuPDF，产出 page_size / spans / items，**用完必须 `doc.close()`**；若 SVG 存在 `viewBox` 与 `width/height` 缩放或非零原点，通过 `_normalize_to_viewbox()` 将 MuPDF 页面坐标统一映射到 `viewBox` 坐标，并用 `attach_shape_identity()` 把形状就近回填到 SVG `<rect>`
+- `check_*()` — 只吃上面两者的产出，不读文件；`text_occluded` / `text_line_collision` / `font_too_small` 均按视觉行去重避免中英混排重复报错
 
 判定阈值集中在这里，改阈值要同步改 `README` 的检查项表：
 
@@ -183,13 +183,13 @@ undo_last(fig) -> dict | None
 
 | 层次 | 手段 | 验的是什么 |
 |---|---|---|
-| 单元 | 手工构造最小 SVG | 换行不被改写、`width` 不命中 `stroke-width`、单引号属性、NaN 拦截、零位移拦截 |
-| 逐元素 | 对图里**每个**元素单独施加位移，比对全部标签文本 | 编号一致性（拖 A 不会改到 B） |
-| 往返 | N 次编辑 + N 次撤销，比对字节 | 撤销精确性 |
-| 端到端 | `/selftest` 合成拖拽 | 预览、落盘、清单、违例刷新、主题切换、文字编辑与折行（撤销后字节还原） |
-| 回归 | `demo/` 全部图跑 `check` | 阈值调整后误报/漏报是否变化 |
+| 单元 | `tests/test_layoutfix.py` (`TestEditCore`) | 换行不被改写、`width` 不命中 `stroke-width`、单引号属性、NaN/零位移拦截、namespace `</svg:text>`、`inventory` 不跨标签串行 |
+| 逐元素 | `TestEditCore.test_per_element_address_parity` | 对图里**每个**元素单独施加位移，比对全部标签文本（编号一致性，拖 A 不会改到 B） |
+| 往返 | `TestEditRoundTripAndFixes` | `move`/`set`/`set_text`/`order`/`move_multi`/`paste`/`group`（含非相邻保留中间兄弟）/`ungroup`（保留全部子元素）/`hidden` 切换/`clean_ops` 合并不同属性 + 撤销字节级还原 |
+| 几何与 PDF | `TestProbeGeometry` | 8 类违例与 `eids`/`ffids` 回填、CSS 类样式与内联 `style`、`<defs>` 跳过、`M/H/V` 路径、`translate` 累积、`viewBox` 缩放归一化、6.0pt 精确阈值与 PDF 体检 |
+| CLI / 服务 / 界面 | `TestCLIAndReplay`、`TestTuneServer`、`/selftest` | 全 CLI 子命令（`check` 批量、`fix`、`set`、`set-text`、`order`、`undo`、`ops`、`replay` 漂移锚定 + 撤销）、HTTP 全路由往返、浏览器合成拖拽 |
 
-**逐元素验证是编号一致性的唯一可靠验证方式**，读代码看不出问题。脚本见 `tmp/`，逻辑：`apply_move(raw, eid, 5, 0)` 后对比两版标签列表，差异必须**恰好**是目标那一个。
+运行回归套件：`python -B tests/test_layoutfix.py`（零第三方测试依赖，默认使用临时目录不污染 `demo/`）。
 
 > 写这类验证脚本时注意：`eid` 的序号是**按标签名分别计数**，不是「所有可拖元素的总序」。按总序算会得到一堆假失败。
 
@@ -221,8 +221,9 @@ undo_last(fig) -> dict | None
 
 ## 9. 路线图
 
-- [ ] 多选与整体移动
-- [ ] 清单重放：`layoutfix replay <图> <清单>`，把人工调整套到重新生成的图上
+- [x] 多选与整体移动（`move_multi` + Ctrl/Shift 加选 + 框选）
+- [x] 清单重放：`layoutfix replay <图> <清单>`，按 `label` 内容锚点把人工调整套到重新生成的图上（含 `--dry` 预览与可撤销落盘）
+- [x] 命令行完整闭环：`fix` / `set` / `set-text` / `order` / `undo` 与多文件/目录批量 `check`
 - [ ] 锚点声明：`data-anchor="node-a:right:2mm"`，让标签跟随目标，从根上减少压字
 - [ ] `check` 增加色盲/灰度仿真与最小线宽检查
 - [x] 与 `snap` 打通：违例区域直接喂 `snap --clip` 只截那一小块（`check --json` 输出 `region`；paper-figures 的 `preview.py --violations` 自动逐违例渲染）

@@ -110,7 +110,7 @@ skills/
 |---|---|
 | [visual-diagrams](./visual-diagrams/) | 把内容做成图：信息卡长图（HTML/CSS + Playwright）、示意图流程图（手写 SVG → Chrome → 思源）、技术架构图（调用外部 fireworks 风格库）。按输出类型路由，含命名/导出/校验约定；论文数据图与海报归 paper-figures |
 | [snap](./snap/) | 零依赖自包含页面截图/体检/像素对比/基线校验/批量验收 CLI（v1.3.0）：无头 Chrome 一条命令截图（整页/元素/区域/高清/`--wait-for`/`--json`），`--audit` 程序化检坏图溢出裁切，`--diff`/`--check` 视觉回归，`--batch` 单浏览器多任务批跑；agent 确认页面渲染效果首选 |
-| [layoutfix](./layoutfix/) | 矢量图版面体检与人工微调：查字压图/文字被盖/超画布/箭头悬空/标签偏心，输出毫米级违例清单（--strict 可做交付门禁）；tune 起本地界面人拖即存盘，改动落成可重放的 delta 清单 |
+| [layoutfix](./layoutfix/) | 矢量图版面体检与微调（v1.2.0）：查字压图/遮挡/超画布/连线穿字/箭头悬空穿透/标签偏心/印刷小字号（支持批量目录门禁与 `fix` 一键居中）；命令行 `nudge`/`set`/`set-text`/`order`/`undo`/`replay` + `tune` 拖拽界面，改动落成可重放的字节级 delta 清单 |
 | [code-video](./code-video/) | 用代码出片：单文件确定性 HTML 动画（画面只由时间 t 决定）→ Playwright 逐帧截图 → ffmpeg 合成 MP4，配 edge-tts 中文旁白（先旁白后画面，实测时长反推时间码）与关键帧质检闭环；科普/叙事/动态图形/MV 走这条，静态图归 visual-diagrams，产品宣传片归 video-shotcraft |
 
 ### 文档与写作 — 格式转换、排版规范、教程生成

@@ -120,21 +120,130 @@ def _slug(s: str, n: int = 14) -> str:
     return s[:n] or "x"
 
 
+def _parse_style(s: str | None) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not s:
+        return out
+    for part in s.split(";"):
+        if ":" in part:
+            k, _, v = part.partition(":")
+            k = k.strip().lower()
+            if k:
+                out[k] = v.strip()
+    return out
+
+
+def _parse_css_rules(raw: str) -> tuple[dict[str, dict[str, str]], dict[str, dict[str, str]]]:
+    """提取 <style> 块中的简单 tag / .class 规则（供 parse_svg 识别类样式填充/字号/对齐）。"""
+    tag_rules: dict[str, dict[str, str]] = {}
+    class_rules: dict[str, dict[str, str]] = {}
+    for m in re.finditer(r"<style\b[^>]*>(.*?)</style>", raw, re.S | re.I):
+        css = re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S)
+        for rm in re.finditer(r"([^{}]+)\{([^{}]*)\}", css):
+            decls = _parse_style(rm.group(2))
+            if not decls:
+                continue
+            for sel in rm.group(1).split(","):
+                sel = sel.strip()
+                if re.fullmatch(r"\.[\w-]+", sel):
+                    class_rules.setdefault(sel[1:], {}).update(decls)
+                elif re.fullmatch(r"[\w-]+", sel):
+                    tag_rules.setdefault(sel.lower(), {}).update(decls)
+    return tag_rules, class_rules
+
+
+def _parse_len(val: str | None, default: float = 0.0, ref: float = 0.0) -> float:
+    if val is None:
+        return default
+    s = str(val).strip()
+    if not s:
+        return default
+    # x/y 在 SVG 中允许空格分隔列表，取首值
+    first = re.split(r"[\s,]+", s)[0]
+    m = re.match(r"^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)(px|pt|mm|cm|in|%)?$", first, re.I)
+    if not m:
+        return default
+    v = float(m.group(1))
+    unit = (m.group(2) or "").lower()
+    if unit == "%":
+        return ref * v / 100.0
+    if unit == "pt":
+        return v * (96.0 / 72.0)
+    if unit == "mm":
+        return v * (96.0 / 25.4)
+    if unit == "cm":
+        return v * (96.0 / 2.54)
+    if unit == "in":
+        return v * 96.0
+    return v
+
+
+def _parse_physical_mm(val: str | None) -> float | None:
+    """仅当 <svg width> 带明确物理单位（mm/cm/in/pt）时返回毫米值；px 或无单位返回 None。"""
+    if not val:
+        return None
+    m = re.match(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+))\s*(mm|cm|in|pt)\s*$", str(val), re.I)
+    if not m:
+        return None
+    v = float(m.group(1))
+    unit = m.group(2).lower()
+    if v <= 0:
+        return None
+    return v * {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": PT2MM}[unit]
+
+
+def _parse_translate(tf: str | None) -> tuple[float, float]:
+    """累加 transform 中的 translate(tx[, ty]) 偏移。"""
+    if not tf:
+        return 0.0, 0.0
+    tx = ty = 0.0
+    for m in re.finditer(r"translate\(\s*([^)]+)\)", tf):
+        nums = [float(x) for x in re.findall(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", m.group(1))]
+        if len(nums) >= 1:
+            tx += nums[0]
+        if len(nums) >= 2:
+            ty += nums[1]
+    return tx, ty
+
+
+SKIP_GEOM_TAGS = {"defs", "marker", "clipPath", "mask", "pattern", "symbol"}
+
+
 def parse_svg(path: Path) -> dict[str, Any]:
     import xml.etree.ElementTree as ET
 
-    raw = path.read_text(encoding="utf-8")
-    root = ET.fromstring(raw)
+    raw = path.read_bytes().decode("utf-8", errors="replace")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise ValueError(f"SVG 解析失败 ({path.name}): {exc}") from exc
 
     vb = root.get("viewBox", "")
-    vb_w = vb_h = 0.0
+    vb_x = vb_y = vb_w = vb_h = 0.0
     if vb:
         parts = [float(p) for p in re.split(r"[,\s]+", vb.strip()) if p]
         if len(parts) == 4:
-            vb_w, vb_h = parts[2], parts[3]
+            vb_x, vb_y, vb_w, vb_h = parts[0], parts[1], parts[2], parts[3]
     if not vb_w:
-        vb_w = float(re.sub(r"[^\d.]", "", root.get("width", "0")) or 0)
-        vb_h = float(re.sub(r"[^\d.]", "", root.get("height", "0")) or 0)
+        vb_w = _parse_len(root.get("width"), 0.0)
+        vb_h = _parse_len(root.get("height"), 0.0)
+    phys_w_mm = _parse_physical_mm(root.get("width"))
+
+    tag_rules, class_rules = _parse_css_rules(raw)
+
+    def eff(el, tag: str, prop: str, default: str = "") -> str:
+        # 优先级：内联 style > CSS .class > CSS tag > 呈现属性
+        st = _parse_style(el.get("style"))
+        if prop in st and st[prop] != "":
+            return st[prop]
+        cls_attr = el.get("class") or ""
+        for cls in cls_attr.split():
+            if cls in class_rules and prop in class_rules[cls]:
+                return class_rules[cls][prop]
+        if tag in tag_rules and prop in tag_rules[tag]:
+            return tag_rules[tag][prop]
+        v = el.get(prop)
+        return v if v is not None else default
 
     used: dict[str, int] = {}
 
@@ -146,66 +255,162 @@ def parse_svg(path: Path) -> dict[str, Any]:
 
     rects, texts, arrows, connectors = [], [], [], []
     seq_counter: dict[str, int] = {}
-    for el in root.iter():
+
+    def walk(el, tx: float, ty: float, in_defs: bool, hidden: bool) -> None:
         tag = _strip_ns(el.tag)
         ffid = ""
         if tag in MOVABLE_TAGS:
             n = seq_counter.get(tag, 0)
             seq_counter[tag] = n + 1
             ffid = f"{tag}:{n}"
-        if tag == "rect":
-            try:
-                w, h = float(el.get("width", 0)), float(el.get("height", 0))
-                x, y = float(el.get("x", 0) or 0), float(el.get("y", 0) or 0)
-            except ValueError:
-                continue
-            if w <= 0 or h <= 0:
-                continue
-            fill = el.get("fill", "")
-            if fill in ("none", "") or fill.startswith("url("):
-                continue
-            rects.append({"eid": el.get("id") or uid("rect"), "ffid": ffid,
-                          "x": x, "y": y, "w": w, "h": h, "fill": fill})
-        elif tag == "text":
-            content = "".join(el.itertext()).strip()
-            if not content:
-                continue
-            try:
-                fs = float(el.get("font-size", 12))
-            except ValueError:
-                fs = 12.0
-            texts.append({
-                "eid": el.get("id") or uid("t-" + _slug(content)),
-                "ffid": ffid,
-                "text": content,
-                "x": float(el.get("x", 0) or 0),
-                "y": float(el.get("y", 0) or 0),
-                "size": fs,
-                "anchor": el.get("text-anchor", "start"),
-            })
-        elif tag in ("polyline", "line", "path"):
-            pts = _arrow_points(tag, el)
-            if len(pts) >= 2:
-                if el.get("marker-end"):
-                    arrows.append({"eid": el.get("id") or uid("a"),
-                                   "ffid": ffid, "pts": pts})
-                else:
-                    connectors.append({"eid": el.get("id") or uid("line"),
-                                      "ffid": ffid, "pts": pts})
 
-    return {"vb_w": vb_w, "vb_h": vb_h, "rects": rects, "texts": texts,
+        now_defs = in_defs or (tag in SKIP_GEOM_TAGS)
+        vis = eff(el, tag, "visibility", "").strip().lower()
+        disp = eff(el, tag, "display", "").strip().lower()
+        now_hidden = hidden or (vis == "hidden") or (disp == "none")
+        dtx, dty = _parse_translate(el.get("transform"))
+        ntx, nty = tx + dtx, ty + dty
+
+        if not now_defs and not now_hidden:
+            if tag == "rect":
+                w = _parse_len(el.get("width"), 0.0, vb_w)
+                h = _parse_len(el.get("height"), 0.0, vb_h)
+                x = _parse_len(el.get("x"), 0.0, vb_w) + ntx
+                y = _parse_len(el.get("y"), 0.0, vb_h) + nty
+                fill = eff(el, tag, "fill", "").strip()
+                fop = _parse_len(eff(el, tag, "fill-opacity", "1"), 1.0)
+                if w > 0 and h > 0 and fop > 0 and fill.lower() not in ("none", "transparent", "") and not fill.startswith("url("):
+                    rects.append({"eid": el.get("id") or uid("rect"), "ffid": ffid,
+                                  "x": x, "y": y, "w": w, "h": h, "fill": fill})
+            elif tag == "text":
+                content = "".join(el.itertext()).strip()
+                if content:
+                    fs = _parse_len(eff(el, tag, "font-size", "12"), 12.0) or 12.0
+                    texts.append({
+                        "eid": el.get("id") or uid("t-" + _slug(content)),
+                        "ffid": ffid,
+                        "text": content,
+                        "x": _parse_len(el.get("x"), 0.0, vb_w) + ntx,
+                        "y": _parse_len(el.get("y"), 0.0, vb_h) + nty,
+                        "size": fs,
+                        "anchor": eff(el, tag, "text-anchor", "start").strip().lower() or "start",
+                    })
+            elif tag in ("polyline", "line", "path"):
+                pts = _arrow_points(tag, el)
+                if len(pts) >= 2:
+                    if ntx or nty:
+                        pts = [(px + ntx, py + nty) for px, py in pts]
+                    has_marker = bool(eff(el, tag, "marker-end", "").strip()
+                                      or eff(el, tag, "marker-start", "").strip())
+                    if has_marker:
+                        arrows.append({"eid": el.get("id") or uid("a"),
+                                       "ffid": ffid, "pts": pts})
+                    else:
+                        connectors.append({"eid": el.get("id") or uid("line"),
+                                          "ffid": ffid, "pts": pts})
+
+        for child in el:
+            walk(child, ntx, nty, now_defs, now_hidden)
+
+    walk(root, 0.0, 0.0, False, False)
+
+    return {"vb_x": vb_x, "vb_y": vb_y, "vb_w": vb_w, "vb_h": vb_h,
+            "phys_w_mm": phys_w_mm, "rects": rects, "texts": texts,
             "arrows": arrows, "connectors": connectors, "raw": raw}
+
+
+_PATH_TOKEN_RE = re.compile(r"[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def _parse_path_points(d: str) -> list[tuple[float, float]]:
+    """解析 SVG path d 属性为折线顶点序列（支持 M/L/H/V/C/S/Q/T/A/Z 及相对命令）。"""
+    tokens = _PATH_TOKEN_RE.findall(d or "")
+    pts: list[tuple[float, float]] = []
+    cx = cy = sx = sy = 0.0
+    cmd = ""
+    i, n = 0, len(tokens)
+
+    def has_num(k: int = 1) -> bool:
+        return i + k - 1 < n and not tokens[i].isalpha()
+
+    while i < n:
+        if tokens[i].isalpha():
+            cmd = tokens[i]
+            i += 1
+            if cmd in ("Z", "z"):
+                cx, cy = sx, sy
+                pts.append((cx, cy))
+                continue
+        if not cmd:
+            i += 1
+            continue
+        c = cmd
+        rel = c.islower()
+        cu = c.upper()
+        if cu == "M":
+            if not has_num(2):
+                break
+            x, y = float(tokens[i]), float(tokens[i + 1])
+            i += 2
+            cx, cy = (cx + x, cy + y) if rel else (x, y)
+            sx, sy = cx, cy
+            pts.append((cx, cy))
+            cmd = "l" if rel else "L"
+        elif cu in ("L", "T"):
+            if not has_num(2):
+                break
+            x, y = float(tokens[i]), float(tokens[i + 1])
+            i += 2
+            cx, cy = (cx + x, cy + y) if rel else (x, y)
+            pts.append((cx, cy))
+        elif cu == "H":
+            if not has_num(1):
+                break
+            x = float(tokens[i])
+            i += 1
+            cx = cx + x if rel else x
+            pts.append((cx, cy))
+        elif cu == "V":
+            if not has_num(1):
+                break
+            y = float(tokens[i])
+            i += 1
+            cy = cy + y if rel else y
+            pts.append((cx, cy))
+        elif cu == "C":
+            if not has_num(6):
+                break
+            x, y = float(tokens[i + 4]), float(tokens[i + 5])
+            i += 6
+            cx, cy = (cx + x, cy + y) if rel else (x, y)
+            pts.append((cx, cy))
+        elif cu in ("S", "Q"):
+            if not has_num(4):
+                break
+            x, y = float(tokens[i + 2]), float(tokens[i + 3])
+            i += 4
+            cx, cy = (cx + x, cy + y) if rel else (x, y)
+            pts.append((cx, cy))
+        elif cu == "A":
+            if not has_num(7):
+                break
+            x, y = float(tokens[i + 5]), float(tokens[i + 6])
+            i += 7
+            cx, cy = (cx + x, cy + y) if rel else (x, y)
+            pts.append((cx, cy))
+        else:
+            i += 1
+    return pts
 
 
 def _arrow_points(tag: str, el) -> list[tuple[float, float]]:
     if tag == "line":
-        try:
-            return [(float(el.get("x1", 0)), float(el.get("y1", 0))),
-                    (float(el.get("x2", 0)), float(el.get("y2", 0)))]
-        except ValueError:
-            return []
-    raw = el.get("points", "") if tag == "polyline" else el.get("d", "")
-    nums = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", raw)]
+        return [(_parse_len(el.get("x1"), 0.0), _parse_len(el.get("y1"), 0.0)),
+                (_parse_len(el.get("x2"), 0.0), _parse_len(el.get("y2"), 0.0))]
+    if tag == "path":
+        return _parse_path_points(el.get("d", ""))
+    raw = el.get("points", "")
+    nums = [float(v) for v in re.findall(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", raw)]
     return [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
 
 
@@ -215,36 +420,93 @@ def _arrow_points(tag: str, el) -> list[tuple[float, float]]:
 def load_geometry(path: Path) -> tuple[tuple[float, float], list[dict], list[Item]]:
     # 用完必须 close：ThreadingHTTPServer 下句柄会随请求次数累积。
     doc = pymupdf.open(str(path))
-    page = doc[0]
-    page_size = (page.rect.width, page.rect.height)
+    try:
+        if len(doc) == 0:
+            raise ValueError(f"文档无页面: {path}")
+        page = doc[0]
+        page_size = (page.rect.width, page.rect.height)
 
-    spans = []
-    for s in page.get_texttrace():
-        txt = "".join(chr(c[0]) for c in s.get("chars", []))
-        if not txt.strip():
-            continue
-        b = s["bbox"]
-        spans.append({"seq": int(s.get("seqno", 0)),
-                      "x0": b[0], "y0": b[1], "x1": b[2], "y1": b[3],
-                      "text": txt, "size": float(s.get("size", 0))})
+        spans = []
+        for s in page.get_texttrace():
+            txt = "".join(chr(c[0]) for c in s.get("chars", []))
+            if not txt.strip():
+                continue
+            b = s["bbox"]
+            spans.append({"seq": int(s.get("seqno", 0)),
+                          "x0": b[0], "y0": b[1], "x1": b[2], "y1": b[3],
+                          "text": txt, "size": float(s.get("size", 0))})
 
-    lines = _merge_lines(spans)
-    items = [Item(kind="text", **ln) for ln in lines]
+        lines = _merge_lines(spans)
+        items = [Item(kind="text", **ln) for ln in lines]
 
-    for d in page.get_drawings():
-        r = d["rect"]
-        if r.width < 1 or r.height < 1:
-            continue
-        # 只有「有填充」的形状才可能遮挡文字；描边矩形(面板边框) fill 为 None，
-        # 当成不透明覆盖会造出大量假阳性。
-        if d.get("fill") is None:
-            continue
-        items.append(Item(kind="shape", seq=int(d.get("seqno", 0)),
-                          x0=r.x0, y0=r.y0, x1=r.x1, y1=r.y1,
-                          fill=d.get("fill"),
-                          opacity=float(d.get("fill_opacity", 1.0) or 1.0)))
-    doc.close()
+        for d in page.get_drawings():
+            r = d["rect"]
+            if r.width < 1 or r.height < 1:
+                continue
+            # 只有「有填充」的形状才可能遮挡文字；描边矩形(面板边框) fill 为 None，
+            # 当成不透明覆盖会造出大量假阳性。
+            if d.get("fill") is None:
+                continue
+            items.append(Item(kind="shape", seq=int(d.get("seqno", 0)),
+                              x0=r.x0, y0=r.y0, x1=r.x1, y1=r.y1,
+                              fill=d.get("fill"),
+                              opacity=float(d.get("fill_opacity", 1.0) or 1.0)))
+    finally:
+        doc.close()
     return page_size, spans, items
+
+
+def _normalize_to_viewbox(page_size: tuple[float, float], spans: list[dict],
+                          items: list[Item], svg: dict) -> None:
+    """当 SVG 的 viewBox 与 width/height 存在缩放或非零原点时，将 MuPDF 页面坐标统一映射到 viewBox 坐标。"""
+    vb_x, vb_y = svg.get("vb_x", 0.0), svg.get("vb_y", 0.0)
+    vb_w, vb_h = svg.get("vb_w", 0.0), svg.get("vb_h", 0.0)
+    pw, ph = page_size
+    if vb_w <= 0 or vb_h <= 0 or pw <= 0 or ph <= 0:
+        return
+    s = min(pw / vb_w, ph / vb_h)
+    if s <= 0:
+        return
+    ox = (pw - vb_w * s) / 2.0
+    oy = (ph - vb_h * s) / 2.0
+    if abs(s - 1.0) <= 1e-4 and abs(ox) <= 1e-4 and abs(oy) <= 1e-4 and abs(vb_x) <= 1e-4 and abs(vb_y) <= 1e-4:
+        return
+    inv = 1.0 / s
+    for sp in spans:
+        sp["x0"] = vb_x + (sp["x0"] - ox) * inv
+        sp["y0"] = vb_y + (sp["y0"] - oy) * inv
+        sp["x1"] = vb_x + (sp["x1"] - ox) * inv
+        sp["y1"] = vb_y + (sp["y1"] - oy) * inv
+        sp["size"] = sp["size"] * inv
+    for it in items:
+        it.x0 = vb_x + (it.x0 - ox) * inv
+        it.y0 = vb_y + (it.y0 - oy) * inv
+        it.x1 = vb_x + (it.x1 - ox) * inv
+        it.y1 = vb_y + (it.y1 - oy) * inv
+        if it.size:
+            it.size = it.size * inv
+
+
+def attach_shape_identity(items: list[Item], svg: dict) -> None:
+    """将 MuPDF 形状按包围盒就近对齐回 SVG <rect>，便于 text_occluded 回报遮挡框 eid/ffid。"""
+    rects = svg.get("rects") or []
+    if not rects:
+        return
+    used: set[str] = set()
+    for it in items:
+        if it.kind != "shape" or it.eid:
+            continue
+        best, bd = None, 1e9
+        for r in rects:
+            if r["eid"] in used:
+                continue
+            d = (abs(it.x0 - r["x"]) + abs(it.y0 - r["y"])
+                 + abs(it.x1 - (r["x"] + r["w"])) + abs(it.y1 - (r["y"] + r["h"])))
+            if d < bd:
+                bd, best = d, r
+        if best and bd <= 6.0:
+            it.eid = best["eid"]
+            used.add(best["eid"])
 
 
 def _merge_lines(spans: list[dict]) -> list[dict]:
@@ -410,11 +672,13 @@ def check_overlap(spans: list[dict], k: float) -> list[Violation]:
 def check_occluded(spans: list[dict], items: list[Item], k: float) -> list[Violation]:
     """文字先画、之后被不透明形状盖住 —— 必须看 seqno，不能只比 bbox。
 
-    用原始 span 而不是合并行：span 各自带准确 seqno，合并会污染顺序。
+    用原始 span 而不是合并行：span 各自带准确 seqno，合并会污染顺序；
+    按 (line, shape.seq) 去重，避免同一行中英混排被拆成多条重复报错。
     """
-    out = []
     shapes = [i for i in items if i.kind == "shape" and i.opacity > 0.95]
-    for s in spans:
+    best: dict[tuple[int, int], tuple[float, Violation]] = {}
+    out: list[Violation] = []
+    for idx, s in enumerate(spans):
         st = Item(kind="text", seq=s["seq"], x0=s["x0"], y0=s["y0"],
                   x1=s["x1"], y1=s["y1"], text=s["text"], size=s["size"])
         for sh in shapes:
@@ -426,33 +690,45 @@ def check_occluded(spans: list[dict], items: list[Item], k: float) -> list[Viola
             cover = (ox * oy) / max(1e-6, st.w * st.h)
             if cover < 0.08:
                 continue
-            out.append(Violation(
+            eids = [e for e in (s.get("eid", ""), sh.eid) if e]
+            v = Violation(
                 "text_occluded", "error",
                 f"文字被后续形状覆盖 {cover * 100:.0f}%「{_clip(st.text)}」",
-                [sh.eid],
+                eids,
                 (min(st.x0, sh.x0), min(st.y0, sh.y0), max(st.x1, sh.x1), max(st.y1, sh.y1)),
-            ))
+            )
+            li = s.get("line", -1)
+            if li >= 0:
+                key = (li, sh.seq)
+                if key not in best or cover > best[key][0]:
+                    best[key] = (cover, v)
+            else:
+                out.append(v)
             break
+    out.extend(v for _, v in best.values())
     return out
 
 
-def check_bounds(items: list[Item], size: tuple[float, float],
+def check_bounds(items: list[Item], size: tuple[float, ...],
                  k: float) -> list[Violation]:
     out = []
-    W, H = size
+    if len(size) == 4:
+        bx0, by0, bx1, by1 = size
+    else:
+        bx0, by0, bx1, by1 = 0.0, 0.0, size[0], size[1]
     tol = 0.6
     for t in items:
         if t.kind != "text":
             continue
         over = []
-        if t.x0 < -tol:
-            over.append(f"左 {-t.x0 * k:.1f}mm")
-        if t.y0 < -tol:
-            over.append(f"上 {-t.y0 * k:.1f}mm")
-        if t.x1 > W + tol:
-            over.append(f"右 {(t.x1 - W) * k:.1f}mm")
-        if t.y1 > H + tol:
-            over.append(f"下 {(t.y1 - H) * k:.1f}mm")
+        if t.x0 < bx0 - tol:
+            over.append(f"左 {(bx0 - t.x0) * k:.1f}mm")
+        if t.y0 < by0 - tol:
+            over.append(f"上 {(by0 - t.y0) * k:.1f}mm")
+        if t.x1 > bx1 + tol:
+            over.append(f"右 {(t.x1 - bx1) * k:.1f}mm")
+        if t.y1 > by1 + tol:
+            over.append(f"下 {(t.y1 - by1) * k:.1f}mm")
         if over:
             out.append(Violation(
                 "text_out_of_canvas", "error",
@@ -572,6 +848,7 @@ def check_line_collisions(spans: list[dict], svg: dict, k: float) -> list[Violat
     if not lines_to_check or not spans:
         return out
 
+    seen_pairs: set[tuple[int, str]] = set()
     for s in spans:
         w = s["x1"] - s["x0"]
         h = s["y1"] - s["y0"]
@@ -594,10 +871,17 @@ def check_line_collisions(spans: list[dict], svg: dict, k: float) -> list[Violat
                     hit = True
                     break
             if hit:
+                li = s.get("line", -1)
+                le = line.get("eid", "")
+                if li >= 0:
+                    key = (li, le)
+                    if key in seen_pairs:
+                        break
+                    seen_pairs.add(key)
                 out.append(Violation(
                     "text_line_collision", "warn",
                     f"连线横穿文字「{_clip(s['text'])}」",
-                    [s.get("eid", ""), line.get("eid", "")],
+                    [e for e in (s.get("eid", ""), le) if e],
                     (s["x0"], s["y0"], s["x1"], s["y1"]),
                 ))
                 break
@@ -607,20 +891,43 @@ def check_line_collisions(spans: list[dict], svg: dict, k: float) -> list[Violat
 def check_print_spec(spans: list[dict], k: float, min_font_pt: float = 6.0) -> list[Violation]:
     """印刷规格体检（字号过小预检）。
 
-    按物理折算比例 k，检测成品文字是否低于期刊要求的 6.0pt。
+    按物理折算比例 k，检测成品文字是否低于期刊要求的 6.0pt；同一视觉行合并报一条。
     """
     out = []
-    min_h_mm = min_font_pt * PT2MM * 0.75
+    min_h_mm = min_font_pt * PT2MM
+    by_line: dict[int, dict] = {}
+    ungrouped: list[dict] = []
     for s in spans:
+        if len(s["text"].strip()) <= 1:
+            continue
         sz_mm = s["size"] * k
-        if sz_mm < min_h_mm and len(s["text"].strip()) > 1:
-            pt = sz_mm / PT2MM
-            out.append(Violation(
-                "font_too_small", "warn",
-                f"字号过小 {pt:.1f}pt < {min_font_pt:.1f}pt「{_clip(s['text'])}」",
-                [s.get("eid", "")],
-                (s["x0"], s["y0"], s["x1"], s["y1"]),
-            ))
+        if sz_mm >= min_h_mm:
+            continue
+        li = s.get("line", -1)
+        if li < 0:
+            ungrouped.append(s)
+            continue
+        cur = by_line.get(li)
+        if cur is None:
+            by_line[li] = {
+                "size": s["size"], "text": s["text"], "eid": s.get("eid", ""),
+                "x0": s["x0"], "y0": s["y0"], "x1": s["x1"], "y1": s["y1"],
+            }
+        else:
+            cur["size"] = min(cur["size"], s["size"])
+            cur["text"] = cur["text"] + " " + s["text"] if not cur["text"].endswith(" ") else cur["text"] + s["text"]
+            cur["x0"] = min(cur["x0"], s["x0"])
+            cur["y0"] = min(cur["y0"], s["y0"])
+            cur["x1"] = max(cur["x1"], s["x1"])
+            cur["y1"] = max(cur["y1"], s["y1"])
+    for s in list(by_line.values()) + ungrouped:
+        pt = (s["size"] * k) / PT2MM
+        out.append(Violation(
+            "font_too_small", "warn",
+            f"字号过小 {pt:.1f}pt < {min_font_pt:.1f}pt「{_clip(s['text'])}」",
+            [e for e in (s.get("eid", ""),) if e],
+            (s["x0"], s["y0"], s["x1"], s["y1"]),
+        ))
     return out
 
 
@@ -693,6 +1000,17 @@ def run(path: Path, width_mm: float | None = None, preflight: bool = False) -> d
     svg = parse_svg(path) if is_svg else None
 
     page_size, spans, items = load_geometry(path)
+    if svg and svg["vb_w"] > 0 and svg["vb_h"] > 0:
+        _normalize_to_viewbox(page_size, spans, items, svg)
+        bounds: tuple[float, ...] = (
+            svg["vb_x"], svg["vb_y"],
+            svg["vb_x"] + svg["vb_w"], svg["vb_y"] + svg["vb_h"],
+        )
+        canvas_w, canvas_h = svg["vb_w"], svg["vb_h"]
+    else:
+        bounds = (0.0, 0.0, page_size[0], page_size[1])
+        canvas_w, canvas_h = page_size
+
     spans = dedupe_spans(spans)
     lines = [i for i in items if i.kind == "text"]
     if svg:
@@ -701,15 +1019,18 @@ def run(path: Path, width_mm: float | None = None, preflight: bool = False) -> d
         attach_identity(ds, svg)
         for it, d in zip(lines, ds):
             it.eid = d.get("eid", "")
+        attach_shape_identity(items, svg)
         # span -> line 的 eid 回填：重叠检测跑在 span 上，但报告要给人读的名字
         for sp in spans:
             li = sp.get("line", -1)
             if 0 <= li < len(lines):
                 sp["eid"] = lines[li].eid
 
-    if width_mm and svg and svg["vb_w"]:
-        k = width_mm / svg["vb_w"]
-    elif svg and svg["vb_w"]:
+    if width_mm and canvas_w > 0:
+        k = width_mm / canvas_w
+    elif svg and svg.get("phys_w_mm") and svg["vb_w"] > 0:
+        k = svg["phys_w_mm"] / svg["vb_w"]
+    elif svg and svg["vb_w"] > 0:
         k = DEFAULT_UNIT_MM
     else:
         k = PT2MM
@@ -717,7 +1038,7 @@ def run(path: Path, width_mm: float | None = None, preflight: bool = False) -> d
     viol: list[Violation] = []
     viol += check_overlap(spans, k)
     viol += check_occluded(spans, items, k)
-    viol += check_bounds(items, page_size, k)
+    viol += check_bounds(items, bounds, k)
     if svg:
         viol += check_dangling(svg, k)
         viol += check_penetrating(svg, k)
@@ -728,7 +1049,7 @@ def run(path: Path, width_mm: float | None = None, preflight: bool = False) -> d
     if svg:
         # 把人类可读的 eid 翻译成浏览器句柄，供拖动界面高亮定位与一键修复
         eid2ff: dict[str, str] = {}
-        for group in ("texts", "rects", "arrows"):
+        for group in ("texts", "rects", "arrows", "connectors"):
             for el in svg[group]:
                 if el.get("ffid"):
                     eid2ff[el["eid"]] = el["ffid"]
@@ -740,7 +1061,7 @@ def run(path: Path, width_mm: float | None = None, preflight: bool = False) -> d
     return {
         "file": str(path),
         "unit_mm": round(k, 5),
-        "canvas": {"w": round(page_size[0], 2), "h": round(page_size[1], 2)},
+        "canvas": {"w": round(canvas_w, 2), "h": round(canvas_h, 2)},
         "counts": {
             "text": len(lines),
             "shape": sum(1 for i in items if i.kind == "shape"),

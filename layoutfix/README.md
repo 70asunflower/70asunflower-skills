@@ -3,17 +3,23 @@
 示意图的**几何体检**与**人工微调**。给「agent 画图 → 截图 → 再猜 → 再截图」这个循环换个走法。
 
 ```bash
-PY=python          # 装了 pymupdf 的解释器即可
+PY="python -B"      # 装了 pymupdf 的解释器即可（任意工作目录可绝对路径调用）
 
-$PY layoutfix.py check  fig.svg                 # 体检：把「看着不对」变成可断言的清单
-$PY layoutfix.py check  fig.svg --strict        # CI 门禁，有错误即退出码 7
-$PY layoutfix.py tune   fig.svg                 # 浏览器里拖动，改完立刻存盘 + 记清单
+$PY layoutfix.py check    fig.svg [figs/]       # 体检（支持多文件/目录、--json/--preflight）
+$PY layoutfix.py check    fig.svg --strict      # CI 门禁，有错误即退出码 7
+$PY layoutfix.py fix      fig.svg [--dry]       # 一键应用确定性自动修复（如居中标签对齐）
+$PY layoutfix.py tune     fig.svg               # 浏览器里拖动，改完立刻存盘 + 记清单
                                                 #   顶栏下拉可切换同目录其他 svg
-$PY layoutfix.py nudge  fig.svg --id text:4 --dy -4   # 命令行微调（agent 用）
-$PY layoutfix.py ops    fig.svg                 # 看已落地的改动清单
-$PY layoutfix.py clean  fig.svg                 # 清理清单：剔零位移、合并同元素碎片
-$PY layoutfix.py ls     fig.svg                 # 列出可拖元素
-$PY layoutfix.py layers fig.svg                 # 图层结构报告（生成端自查）
+$PY layoutfix.py nudge    fig.svg --id text:4 --dy -4 --expect "旧词"   # 命令行位移
+$PY layoutfix.py set      fig.svg --id rect:1 width=300 height=90       # 命令行改属性
+$PY layoutfix.py set-text fig.svg --id text:4 --text "A\nB" --expect "旧词"  # 改文字与换行
+$PY layoutfix.py order    fig.svg --id text:7 front                     # 调整图层顺序
+$PY layoutfix.py undo     fig.svg [-n 1]        # 撤销最近 N 条改动（字节级还原）
+$PY layoutfix.py ops      fig.svg [--json]      # 看已落地的改动清单
+$PY layoutfix.py clean    fig.svg [--json]      # 清理清单：剔零位移、合并同元素碎片
+$PY layoutfix.py replay   new.svg old.svg.nudge.jsonl [--dry]  # 按内容锚点重放到新图
+$PY layoutfix.py ls       fig.svg [--json]      # 列出可拖元素
+$PY layoutfix.py layers   fig.svg [--json]      # 图层结构报告（生成端自查）
 ```
 
 依赖：Python 3.10+ 与 `pymupdf`。零前端依赖、无构建步骤。
@@ -90,12 +96,12 @@ pip install pymupdf
 {"id": "text:4", "op": "set_text", "to": "第一行\n第二行", "from": "<text x=\"12\" …>旧内容</text>"}
 ```
 
-多选整体移动是 `move_multi` 操作：`moves` 逐元素带位移，撤销按逆序整体还原——
-一次手势一条 op，Ctrl+Z 不会只退一个元素。
+多选整体移动或批量属性修改是 `move_multi` 操作：`items` 逐元素带位移或 `set`/`set_from` 与文本锚点 `label`，撤销按逆序整体还原——一次手势一条 op，Ctrl+Z 不会只退一个元素。
 
 ```json
-{"op": "move_multi", "n": 2, "moves": [{"id": "text:1", "dx": 3.2, "dy": 0},
- {"id": "text:2", "dx": 3.2, "dy": 0}]}
+{"id": "text:1", "op": "move_multi", "n": 2,
+ "items": [{"id": "text:1", "dx": 3.2, "dy": 0, "label": "模块 A"},
+           {"id": "text:2", "dx": 3.2, "dy": 0, "label": "模块 B"}]}
 ```
 
 `from` 存的是**字符串形式的旧值**（含 `null`，表示原来没这个属性、继承自 CSS）。
@@ -245,14 +251,15 @@ Windows 上 `write_text` 会把 `\n` 写成 `\r\n`：源文件是 LF 时，一�
 
 ```
 layoutfix/
-├── layoutfix.py   命令行入口（check / tune / nudge / ops / ls）
-├── probe.py       几何体检引擎（MuPDF 底座 + SVG 身份层）
-├── edit.py        元素寻址与位移落地（字节级，只改目标元素）
-├── tune.py        本地拖动服务（127.0.0.1，用完 Ctrl+C）
-├── web/           拖动界面（单文件，零依赖）
-├── demo/demo.svg  本地示例图（带真实压字，不入库：拖动会改它，入库只会带来噪音）
-├── DESIGN.md      设计文档：架构、模块契约、阈值、测试矩阵、扩展指南
-└── README.md      本文件
+├── layoutfix.py         命令行入口（check / fix / tune / nudge / set / set-text / order / undo / ops / clean / replay / ls / layers）
+├── probe.py             几何体检引擎（MuPDF 底座 + SVG 样式/路径/坐标归一化与身份层）
+├── edit.py              元素寻址与位移/属性/文本/图层落地（字节级，只改目标元素）
+├── tune.py              本地拖动服务（127.0.0.1，用完 Ctrl+C）
+├── web/                 拖动界面（单文件，零依赖）
+├── tests/               自动化回归套件（python -B tests/test_layoutfix.py）
+├── demo/                示例图（test_all_features.svg 覆盖 8 类检查；临时拖动副本不入库）
+├── DESIGN.md            设计文档：架构、模块契约、阈值、测试矩阵、扩展指南
+└── README.md            本文件
 ```
 
 改内部实现前先读 `DESIGN.md`；项目级协作规范见技能根目录 `../AGENTS.md`（若存在）。
