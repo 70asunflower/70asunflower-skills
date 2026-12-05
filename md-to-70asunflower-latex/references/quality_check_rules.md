@@ -2,6 +2,18 @@
 
 Markdown 转 LaTeX 后必须生成静态检查报告。即使当前环境没有 `xelatex`，也应完成这些检查。
 
+## Contents
+
+- 1. 必查项目
+- 2. 推荐输出报告
+- 3. 本地编译策略
+- 4. 常见失败定位
+- 5. 人工抽查建议
+- 6. 目录与编号检查
+- 7. 页眉与公式检查
+- 8. 转换质量核验不等于编译不报错
+- 9. 普适核验原则
+
 ## 1. 必查项目
 
 - `\begin{...}` / `\end{...}` 是否配对
@@ -54,9 +66,9 @@ xelatex -interaction=nonstopmode -halt-on-error main.tex
 如果没有 `xelatex`：
 
 1. 不要中断任务。
-2. 完成静态检查。
-3. 在 README 中说明：当前环境未安装 XeLaTeX，需上传 Overleaf 编译。
-4. 输出 `.tex` 和项目压缩包。
+2. 完成静态检查，并在 `STATIC_CHECK_REPORT.txt` 中明确写入 `compile_verification: skipped_no_xelatex`（不得将静态检查说成编译通过）。
+3. 在 README 顶部醒目说明「必须编译两遍 XeLaTeX」，并说明需上传 Overleaf 或在本地 TeX 环境编译。
+4. 随包附带 `compile.bat` / `compile.sh` / `latexmkrc`。
 
 ## 4. 常见失败定位
 

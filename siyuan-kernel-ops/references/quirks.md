@@ -1,0 +1,103 @@
+# SiYuan Kernel API Quirks (Q1–Q25)
+
+Every entry below cost real debugging or real data loss. Each is a **still-current behaviour**, not a changelog. Load this file whenever hitting an API failure, silent no-op, or whole-document surgery edge case.
+
+## Contents
+
+- Q1–Q5: Whole-doc merge, stale caches, partial-write traps, formulas, `insertBlock` ordering
+- Q6–Q10: Timestamp bulk-delete, UI refresh, `prependBlock`, `/` in title, endpoint names & container-delete
+- Q11–Q15: Moving docs/blocks, multi-block `updateBlock`, rebuild draining, tables, kramdown attributes
+- Q16–Q20: Container vs leaf reads, post-reload timeout, write parameters, leading empty `p`, concurrent user edits
+- Q21–Q25: Post-create SQL index lag, export footnote expansion, local md vs live images, child docs vs blocks, transaction payloads
+
+---
+
+## Q1–Q5
+
+**Q1 · `updateBlock(rootId, markdown)` MERGES, it does not replace.** Old children survive alongside the new ones — re-export looks unchanged, `getChildBlocks` shows both. Fix A: delete every child ID first, then `updateBlock(rootId, markdown)`. Fix B (nuclear, changes the doc ID): `removeDocByID` + `createDocWithMd`. Stale blocks are the ones whose `updated="<ts>"` equals the doc's original creation timestamp.
+
+**Q2 · `getBlockKramdown` and `.sy` are stale caches; `getChildBlocks` is live.** Kramdown can lag a write by 13 s+ and makes verification lie. Always assert against `getChildBlocks` children `markdown`. Direct `.sy` reads are a read-only last resort. Zero-width set to strip: `\u200b \u200c \u200d \u200e \u200f \u202a-\u202e \u2060-\u2064 \ufeff \u061c \u034f` — build the regex from a **normal** string, not a raw string, or `\u200b` never matches.
+
+**Q3 · Three partial-write traps, all `code:0`.**
+- `updateBlock` on a `table` with added rows silently keeps the old table → rebuild instead: `insertBlock{previousID: <old table id>, dataType:"markdown", data: <full new table>}` → verify (type is `t`, **non-empty** lines == data rows + 2, every cell's `[…](siyuan://blocks/…)` intact) → **then** `deleteBlock` the old table. Insert-first/delete-after guarantees a failed insert never leaves a hole in a live page.
+- `deleteBlock` on a heading does **not** cascade — children orphan and still match searches → collect and delete each child ID too.
+- `updateBlock` on an `l` list container **replaces the whole list**; pass the complete item set or lose the rest.
+
+**Q4 · Formulas render only as `$$…$$` / `$…$`.** `\[…\]` and `\(…\)` show up as literal text. Spacing macros (`\;` `\:` `\,` `\quad` `\qquad`) and two equations crammed into one block render blank — **one equation per `$$`**, mirroring an existing `m` block's style. Detection, conversion and batch repair live in `siyuan-markdown-formula-formatter`; don't re-derive them here.
+
+**Q5 · `insertBlock` with `nextID` can be ignored** when the neighbouring blocks lack a `---` separator — the block lands after the anchor instead of between. Verify order immediately; on misplacement delete and re-insert, don't try to move it.
+
+---
+
+## Q6–Q10
+
+**Q6 · Never bulk-delete by timestamp prefix.** A doc's body and an appended section can share a minute-prefix, so `2026…-*` deletes legitimate blocks. Enumerate exact IDs from `getChildBlocks`, filter by type + content + parent containment, print the list and count, delete one ID at a time, then assert the deleted count matches exactly and no lead-in lost its body block.
+
+**Q7 · A kernel write does not refresh the desktop UI.** An open tab keeps its in-memory render; the tree may miss a new doc. This is display, never a reason to re-write. `POST /api/ui/reloadUI` fixes a stale tab; `closeNotebook` + `openNotebook` refreshes the tree. Verify with `getChildBlocks` first, then reload.
+
+**Q8 · `prependBlock` on a document root can eat the title block** and drop the content while returning `code:0`. Don't use it to "add a note at the top" — edit the source and rebuild (Q1 Fix A), then assert exactly one H1.
+
+**Q9 · A `/` inside a title creates nested empty docs.** `createDocWithMd` treats the final path segment's `/` as a separator, producing an empty parent plus a child. Strip `/` from titles (use `与`, `&`, `／`); if it already happened, `removeDocByID` both and recreate.
+
+**Q10 · Endpoint names and the container-delete trap.**
+- Children are `/api/block/getChildBlocks`, **not** `/api/filetree/getChildBlocks` (404).
+- `/api/filetree/getDocInfo` is 404 — use `getHPathByID` + `getBlockInfo`.
+- `/api/filetree/listDocsByPath` requires `{notebook, path}`, where `path` is the **internal `.sy` path** (from `getBlockInfo.path`, e.g. `/2026….sy`, or the parent doc's ID directory — never a human hpath like `/技术杂项`, which fails with `file not found`). To list child docs from a human path, resolve via `getIDsByHPath` + `getBlockInfo`, or use read-only SQL on `blocks` filtering `hpath LIKE '/parent%'`.
+- `asset/upload` is multipart with field **`file[]`**.
+- Use `/api/filetree/removeDocByID` `{id}` for deletion — path-based `/api/filetree/removeDoc` reports `block not found` regardless of path format.
+- `asset/upload` on a filename that already exists in `assets/` does **not** upload a copy — `succMap` returns the existing asset's real path (timestamp suffix included). Rewrite links to that returned name, never the original. (An identical-content re-upload has also returned an empty `succMap` — gate success on `succMap` contents, never on `code:0`.)
+- **`getChildBlocks` returns a container's `markdown` including all nested children**, so a content/asset substring can match the *container* — and deleting it wipes the whole pasted article. Before any `deleteBlock`, assert `type` is a leaf (`p`/`t`/`l`/`h`/`c`/`m`).
+
+---
+
+## Q11–Q15
+
+**Q11 · Moving and ordering.** `moveBlock` (camelCase — `move_block` is 404) takes `{id, parentID, previousID}` and places the block after `previousID`; move a run block-by-block, feeding each previous ID forward.
+- **Moving documents into a parent doc**: path-based `/api/filetree/moveDocs` fails with `block not found` regardless of path spelling (same failure mode as path-based `removeDoc` in Q10). Prefer ID-based `/api/filetree/moveDocsByID` `{fromIDs: [...], toID}`; if creating new child docs from scratch, pass the nested hpath `/ParentTitle/ChildTitle` directly to `createDocWithMd` (or recreate after `removeDocByID` if `moveDocsByID` is unavailable on the target build).
+- `exportMdContent` can briefly return `data: None` after a move burst — transient index rebuild, retry (4 × 3 s) instead of reporting failure. A U+200B in exported Markdown is usually Lute's inline-node guard, not dirty data: if the stored markdown has none, don't "clean" it.
+
+**Q12 · `updateBlock` keeps only the FIRST block** of multi-block markdown, silently. One block per call; anything larger goes through `insertBlock` (which splits headings/code/tables/lists) or `appendBlock`, or goes through the whole-doc Fix A pipeline (`scripts/siyuan_surgery.py`). Editing an `h` needs the `#`-prefix and an `m` needs `$$` wrapping. Every heading level reports `type == "h"` — the level lives only in the `#` count — and headings are siblings under the root, so level shifts mean rewriting each one. Callout annotations round-trip losslessly: a `> [!NOTE]` blockquote parsed by `createDocWithMd`/`updateBlock` lands as a callout block (SiYuan's `/note`). For a whole pasted article prefer one `createDocWithMd` over a chain of `appendBlock` (verify block counts afterwards).
+
+**Q13 · Rebuild drains to a placeholder, and large deletes can silently half-fail.** After deleting all children SiYuan regenerates exactly one zero-length `p` — that placeholder (or truly empty) is the drained state to wait for; a strict "must be zero children" loop never terminates. Large delete loops can partially fail even when every call returns `code:0` (56–85% surviving), so always re-read after deleting and delete survivors before `updateBlock`; `scripts/siyuan_surgery.py` implements this loop. Never write `while getChildBlocks(): delete…` blindly. When preserving the doc ID matters less than correctness, skip Fix A for Fix B (`removeDocByID` + `createDocWithMd`) and persist the new doc ID.
+
+**Q14 · Hand-built tables: the pipe is both separator and attribute prefix.** Cells carry `|{: style="…"}cell`; naive concatenation yields `||`, parsed as an extra empty column. Build as `"|" + "|".join(S + c for c in cells) + "|"`, separator row `"|" + "|".join(" :---: " for _ in cells) + "|"`. Blank lines between rows make each row a separate paragraph — the doc then reports zero table blocks. Plain Markdown needs none of that syntax (`|a|b|c|` + `| --- | --- | --- |`). When validating, expected **non-empty** lines = data rows + 2 (header and separator included).
+
+**Q15 · Round-tripping kramdown carries block attributes back.** `getBlockKramdown` returns `{: id="…" updated="…"}` with the source; feeding it to `updateBlock` risks writing attributes into the body. Read content from `getChildBlocks(...)[i]["markdown"]`, or strip a leading `{: … }`. Those `updated` values are how you tell stale blocks from fresh ones (Q1).
+
+---
+
+## Q16–Q20
+
+**Q16 · Container vs leaf reads.** `getChildBlocks(leafId)` returns the leaf's *children*, never the leaf itself — read a block from its parent's list or build an `id → markdown` index from the doc root. Containers (callout, `b` quote, superblock) return nested content too, so counting occurrences over-counts; count only leaves whose markdown `fullmatch`es. The walk can also visit the same list item twice — never treat traversal count as block count.
+
+**Q17 · The kernel goes unresponsive for a few seconds after `reloadUI`** (`WinError 10060`). Retry (3 × 2 s) around anything that follows a reload instead of reporting a write failure.
+
+**Q18 · Write-endpoint parameters are not uniform.** `appendBlock`/`prependBlock` require **`parentID`**; `id` is not an alias (`Field [parentID] is required`). `insertBlock` needs one of `parentID`/`previousID`/`nextID`. `updateBlock`/`moveBlock` take `id`. **Probe instead of guessing** — POST `{}` and read the `Field [...] is required` message; validation runs before the write, so the probe is free and survives version upgrades. `appendBlock` does split multi-block markdown correctly.
+
+**Q19 · A new document holds a zero-length `p` that regenerates if you delete it early.** Order: `appendBlock` → `getChildBlocks` → if `children[0]` is an empty `p`, delete that one ID → re-read to confirm the real first block leads. Same for `createDocWithMd` output (on newer builds an absent placeholder is normal). A body H1 that repeats the tree title is the imported-doc shape, not duplication: never delete it "as a duplicate".
+
+**Q20 · The user may be editing the same doc while you operate on it — and their edits include deletions.** A manual edit that lands between your `exportMdContent` baseline and delete+rebuild gets overwritten. Export the baseline immediately before surgery, not at session start; afterwards verify a fresh export for BOTH your marker strings and the user's content markers. Content present locally but absent in SiYuan may have been intentionally deleted by the user — never "restore" it without asking. `verify_markers` in `scripts/siyuan_surgery.py` implements the dual-marker check.
+
+---
+
+## Q21–Q25
+
+**Q21 · After `createDocWithMd` the SQL index lags — anchor verification on the returned doc id.** Right after creating, a `/api/query/sql` lookup by hpath/content can return 0 rows during index rebuild, which tempts a duplicate re-create. The returned doc id is immediately usable by `getHPathByID` and `exportMdContent`. Keep delivery scripts stepwise — a verify step that exits non-zero silently skips a `reloadUI` bundled later in the same run; call reload as its own step.
+
+**Q22 · `exportMdContent` expands doc-links into footnotes — Fix A on such an export flattens linked child docs INTO the parent.** A parent page linking to child docs exports with every linked child's full content appended as `[^N]: ` defs. Running Fix A on that export flattens all children inline into the parent. Rules:
+1. Judge what belongs to a page by `getChildBlocks` (stored layer), never by the export.
+2. Before rewriting a doc whose export carries footnote defs, strip everything from the first `[^N]: ` def line.
+3. After any whole-doc write, run `structure_report()` (`scripts/siyuan_surgery.py`): block-histogram and leak checks catch unparsed dumps that content-marker assertions miss.
+4. Assert `siyuan://blocks/<id>` link integrity against stored markdown (`getChildBlocks`), never against the export string (which rewrites links to footnote refs).
+
+**Q23 · Whole-doc Fix A from a local md wipes user additions made in SiYuan (images, hand-written blocks).** The local md stops being the truth source the moment the user edits SiYuan. Rules:
+1. Before any whole-doc rewrite, `exportMdContent` the live doc and diff against local; merge every user-added block (especially `![…](assets/…)` images) into the baseline first.
+2. After the rewrite, assert image/asset block count ≥ the pre-rewrite count.
+3. Recovery if already wiped: extract missing blocks with original asset links from `<workspace>/history/<ts>-update/<nb>/…/<doc>.sy` and re-insert (do NOT re-upload assets).
+
+**Q24 · Child documents are not blocks — a parent page's `getChildBlocks` never lists them.** Child docs live in the doc tree, not the block tree:
+1. Dedupe guards built on `getChildBlocks(parent)` cannot see existing child docs — resolve children via `/api/filetree/getIDsByHPath` or read-only SQL `WHERE hpath LIKE '/parent%'`.
+2. Verify TOC completeness by comparing `siyuan://blocks/<id>` links against resolved child doc IDs.
+3. Rewriting the parent never rewrites its child docs, even though its export expands them (Q22).
+
+**Q25 · Write responses are transaction payloads, not status — printing one floods context.** `call()` returns endpoint-specific `data`: `insertBlock` returns a list of tx objects with full serialized HTML; `getHPathByID` and `createDocWithMd` return **plain strings** (subscripting raises `TypeError: string indices must be integers`); `getChildBlocks` returns a list of block dicts; `exportMdContent` returns a dict with `content`. Never `print(res)` on a write, and never parse the tx payload for new block IDs — re-read `getChildBlocks` around the anchor instead.

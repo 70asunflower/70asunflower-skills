@@ -55,7 +55,7 @@ ax = fig.add_subplot(gs[0])
 # ---- 2.5 坐标画布（人机定位语言，详见 SKILL.md §一·五） ----
 # 迭代期内所有会调位置的文本/箭头经 Canvas 注册，出图附带 *_grid.png + *_layout.txt，
 # 用户照网格报坐标（"把 t_xxx 移到 (0.42, 0.35)"）即改即重跑，定位不走截图。
-#   import sys; sys.path.insert(0, r"C:/Users/qilin/.zcode/skills/paper-figures/scripts")
+#   import sys; sys.path.insert(0, r"<paper-figures skill dir>/scripts")
 #   from canvas import Canvas
 #   c = Canvas(fig, default_ax=ax)
 #   c.text("t_note1", 0.42, 0.35, "48 MeV", coord="fig", fontsize=8)

@@ -1,6 +1,6 @@
 ---
 name: paper-figures
-description: "学术论文图表与视觉摘要生产中枢：顶刊版面预设（Nature/Science/Cell/IEEE/Elsevier）、色盲与灰度质检、多子图马赛克拼版、Graphical Abstract 双轨、0 度水平文字铁律、OpenXML 原生矢量、中文标点避头尾。按用途路由五条管线：投稿级矢量数据图 / PPT 示意图转矢量 / Origin 直通 OPJU / 视觉摘要 / 学术海报易拉宝。Triggers: 画论文图, 绘制图表, 论文插图, 科研画图, figure for paper, IEEE figure, Origin 画图, OPJU, 导师要 Origin 格式, 转成矢量图, 子图拼版, 视觉摘要, graphical abstract, 色盲检测, 顶刊插图, 学术海报, 易拉宝, 展板设计, poster pptx, 导出pptx. 版面体检与微调交给 layoutfix 技能。"
+description: "学术论文图表、视觉摘要与学术海报生产中枢（Nature/Science/Cell/IEEE/Elsevier）。Triggers: 画论文图, 绘制图表, 论文插图, 科研画图, figure for paper, IEEE figure, Origin 画图, OPJU, 转成矢量图, 子图拼版, 视觉摘要, graphical abstract, 色盲检测, 学术海报, 易拉宝, poster pptx. 按用途路由五条管线：矢量数据图 / PPT 示意图转矢量 / Origin OPJU / 视觉摘要 / 海报双轨；版面体检归 layoutfix。"
 metadata:
   version: "1.6.0"
   last_updated: "2026-10-18"
@@ -40,14 +40,14 @@ metadata:
 
 ---
 
-## 〇·五、本机固定运行环境
+## 〇·五、运行环境
 
-本文件里所有 `python` / `python3` **一律指下列绝对路径**。WorkBuddy 托管运行时（`~/.workbuddy/binaries/python/versions/*/`）是隔离环境、**零第三方包，不要用**。
+本技能依赖的 Python 第三方包（`matplotlib`、`numpy`、`python-pptx`、`pywin32`、`reportlab`、`PyMuPDF`、`Pillow`、`SciPy`、`PyYAML`）需在装有科学计算包的 conda/venv 中运行。托管隔离 Python 运行时（无第三方包）会报 `ModuleNotFoundError`。
 
-| 管线 | 解释器绝对路径 | 包含包 |
+| 管线 | 推荐环境（本机示例，换机以 `which`/`conda env list` 为准） | 包含包 |
 |---|---|---|
-| matplotlib / PPT 原生图 / 海报双轨 / 视觉摘要 / 质检比对 / 色盲检测 | `C:/Users/qilin/miniconda3/python.exe` | matplotlib, numpy, python-pptx, pywin32, reportlab, PyMuPDF (fitz), Pillow, SciPy, PyYAML |
-| Origin 直通 | `C:/Users/qilin/miniconda3/envs/editaplot/python.exe` | CPython 3.12 + `origin/engine/requirements-runtime.lock` |
+| matplotlib / PPT 原生图 / 海报双轨 / 视觉摘要 / 质检比对 / 色盲检测 | `miniconda3` 主环境（如 `%USERPROFILE%/miniconda3/python.exe`） | matplotlib, numpy, python-pptx, pywin32, reportlab, PyMuPDF (fitz), Pillow, SciPy, PyYAML |
+| Origin 直通 | `editaplot` 独立环境（如 `%USERPROFILE%/miniconda3/envs/editaplot/python.exe`） | CPython 3.12 + `origin/engine/requirements-runtime.lock` |
 
 ---
 
@@ -106,8 +106,6 @@ PyMuPDF 渲染 PDF 为 300 DPI 基准图 $\to$ PowerPoint COM 无头静默导出
 
 **执行顺序**：程序能断言的问题不许花截图成本。
 
-**执行顺序**：程序能断言的问题不许花截图成本。
-
 ### 1.8 【出图后看一眼：局部渲染，不整图截图】
 - **原则**：能用几何断言的问题不截图；必须看时**只看违例区域**。整图截图既贵又看不清 3px 的压字，200×120 的局部裁剪判断准确率高得多。
 - **SVG / PDF**：`scripts/preview.py <图> [--dpi 200] [--clip x0,y0,x1,y1]` —— PyMuPDF 直出 PNG，零额外依赖。加 `--violations` 会自动调 layoutfix，把每个违例区域各渲一张小图并打印对应说明。
@@ -115,8 +113,8 @@ PyMuPDF 渲染 PDF 为 300 DPI 基准图 $\to$ PowerPoint COM 无头静默导出
 - **不要用整页截图代替局部**：先 `layoutfix check --json` 拿 `region`，再 `preview.py --clip` 只渲那一块。
 
 ### 1.9 【出图路由 → visual-diagrams】
-需要的是**信息卡、示意图、系统架构图**而非论文数据图表时，路由到 **`visual-diagrams`** 技能
-（三路径：HTML 信息卡 / 手写 SVG / 架构图委托 fireworks-tech-graph，见 `../visual-diagrams/SKILL.md`）。
+需要的是**信息卡、示意图、系统架构图、工程框图或分步动画**而非论文数据图表时，路由到 **`visual-diagrams`** 技能
+（五路径：HTML 信息卡 / 手写 SVG / 架构图委托 fireworks-tech-graph / 分步动画 / 工程框图，见 `../visual-diagrams/SKILL.md`）。
 本技能只管论文向管线：顶刊数据图、PPT 转矢量、Origin 直通、Graphical Abstract、学术海报。
 
 ---
@@ -150,10 +148,10 @@ PyMuPDF 渲染 PDF 为 300 DPI 基准图 $\to$ PowerPoint COM 无头静默导出
 
 ### 2.3 管线 C：Origin 直通可编辑图表（OPJU）
 用途：导师/合作者要求 Origin 格式工程图。
-- 解释器：`C:/Users/qilin/miniconda3/envs/editaplot/python.exe`
+- 解释器：`editaplot` conda 环境（如 `%USERPROFILE%/miniconda3/envs/editaplot/python.exe`）
 - 一条命令直通（在技能目录下执行；`origin/scripts/origin_fig.py` 为技能内相对路径）：
   ```bash
-  C:/Users/qilin/miniconda3/envs/editaplot/python.exe \
+  <editaplot-python> \
     origin/scripts/origin_fig.py direct <data.csv> \
     --template trend --claim "科学论断" --x-title "Time (s)" --y-title "Power (W)" \
     --x t_s --y "power_W" --auto --name fig3a --output-dir <out>
@@ -179,28 +177,16 @@ PyMuPDF 渲染 PDF 为 300 DPI 基准图 $\to$ PowerPoint COM 无头静默导出
 
 ## 三、工具库速查表（`scripts/`）
 
-| 脚本文件 | 核心职责 | 关键方法 / 适用场景 |
-|---|---|---|
-| **`journal_profiles.py`** | 顶刊排版尺寸与预设 | `apply_journal_style("nature")`, `get_journal_figsize`, `add_panel_label` |
-| **`color_palettes.py`** | 学术色盲安全调色板 | `set_academic_palette("okabe_ito")`, `OKABE_ITO`, `PAUL_TOL_VIBRANT` |
-| **`check_colorblind_safety.py`** | 色盲 (CVD) 与灰度打印质检 | 一键输出 4 联色觉仿真图，排查红绿混淆与黑白对比度 |
-| **`multipanel_mosaic.py`** | 多子图 ASCII 马赛克拼版 | `create_multipanel_figure(mosaic, journal="nature")`，自动子图标号防撞 |
-| **`pptx_core.py`** | 原生 PPTX 矢量控制底层库 | `<a:ea>` 字体声明、`adj=3000` 微圆角、清除阴影、清零边距 |
-| **`verify_visual_parity.py`** | PDF vs PPTX 双轨视觉一致性检验 | PyMuPDF + COM 无头导出 + 单图/长图切片比对 |
-| **`template_graphical_abstract.py`** | 视觉摘要矢量 PDF 生成器 | 1:1 方版 (Cell) 与 2.5:1 横版 (Elsevier) 模板 |
-| **`template_graphical_abstract_pptx.py`** | 视觉摘要可编辑 PPTX 模板 | 基于 `pptx_core`，原生三段式模块，双击即改 |
-| **`template_poster_pdf.py`** | 易拉宝印刷级 PDF 模板 | ReportLab 60.6x160.6cm、CMYK、出血角线、底座留白 |
-| **`template_poster_pptx.py`** | 易拉宝 1:2 可编辑 PPTX 模板 | 30x80cm 规格、全原生矢量、正文字号 $\ge 15\text{pt}$ |
-| **`check_poster_preflight.py`** | 海报印前预检 | 画布尺寸、出血、字号下限、图片 DPI 一次查完，交付前跑 |
-| **`generate_poster_figures.py`** | 海报专用图表模板 | matplotlib 300 DPI，按卡片实际宽度反算像素预算 |
-| **`ieee_matplotlib_template.py`** | IEEE 单图 matplotlib 模板 | 复制成 `plot_figN_xxx.py` 后改数据，版面/字号已按 IEEE 调好 |
-| **`make_fig_pptx_template.py`** | 原生可编辑 PPTX 单图模板 | 圆角卡片 + 药丸标签，双击即改，走 `pptx_core` |
-| **`template_figure_diagram.py`** | 海报图表与概念机制图矢量规范 | matplotlib 300 DPI，海报卡片宽度下的字号与线宽 |
-| **`verify_poster_diff.py`** | 海报 PDF vs PPTX 像素级切片比对 | 双轨交付后验一致性，逐片出差异图 |
-| **`canvas.py`** | 坐标画布协议与碰撞检测 | `Canvas(fig)`，输出 `*_grid.png` 与 `*_layout.txt` 坐标清单 |
-| **`pptx_to_vector.py`** | PPT 示意图转出版级矢量 PDF | COM 导出整副 PDF + PyMuPDF 实测包围盒裁切 |
-| **`preview.py`** | 图渲染成 PNG 供 agent 看 | `--clip` 只渲局部；`--violations` 自动逐条渲违例区域；PyMuPDF 直出零依赖 |
-| **`snap/snap.mjs`** | HTML 页面截图/体检/像素回归 | 海报与演示页专用；随附副本，真相源见 `snap/SOURCE.md` |
+| 脚本 | 职责 |
+|---|---|
+| `journal_profiles.py` / `multipanel_mosaic.py` | 顶刊尺寸与样式预设（Nature/Science/Cell/IEEE/Elsevier）；ASCII 马赛克多子图拼版与自动标号 |
+| `color_palettes.py` / `check_colorblind_safety.py` | Okabe-Ito / Paul Tol 无障碍色板；色盲 (CVD) 与灰度打印 4 联质检图 |
+| `pptx_core.py` / `pptx_to_vector.py` | PPTX 原生矢量底层（`<a:ea>`、微圆角、去阴影、清边距）；COM 导出 + PyMuPDF 实测包围盒裁切矢量 PDF |
+| `canvas.py` / `preview.py` / `snap/snap.mjs` | 坐标画布与碰撞清单；SVG/PDF 局部预览（`--clip` / `--violations`）；HTML 截图与 `--audit`（随附副本，见 `snap/SOURCE.md`） |
+| `verify_visual_parity.py` / `verify_poster_diff.py` | PDF vs PPTX 双轨视觉一致性检验与海报像素切片比对 |
+| `ieee_matplotlib_template.py` / `make_fig_pptx_template.py` | IEEE 单图 matplotlib 模板；原生可编辑 PPTX 单图模板 |
+| `template_graphical_abstract.py` / `_pptx.py` | 视觉摘要 1:1 (Cell) / 2.5:1 (Elsevier) 双轨模板 |
+| `template_poster_pdf.py` / `_pptx.py` / `check_poster_preflight.py` / `generate_poster_figures.py` / `template_figure_diagram.py` | 易拉宝 60×160 cm CMYK 印刷 PDF + 1:2 可编辑 PPTX 模板、印前预检与 300 DPI 海报专用图表模板 |
 
 ---
 

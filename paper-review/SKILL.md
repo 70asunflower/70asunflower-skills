@@ -1,6 +1,6 @@
 ---
 name: paper-review
-description: "LaTeX 论文投稿前审阅，尤重 IEEE / IEEEtran 会议论文。只审已完成稿：句级语法与逻辑、术语与缩写一致性、引用编号与参考文献完整性、图表编号与正文顺序、单位与冠词、LaTeX 静态健康（非 ASCII / 花括号 / \text{} 里的数学命令）、页数与版面、图内文字与正文冲突、「提交的 PDF 是否真由当前源码编出」，并把审阅结论落成最小修复后回归复验。初稿写作、改稿与故事线归 paper 技能；多席位模拟评审归 academic-paper-reviewer。Triggers: 审论文, 检查 LaTeX, 编译不过, 查引用, 参考文献核对, 图表编号, IEEEtran, proofread paper, review paper, page limit, stale bbl."
+description: "LaTeX 论文投稿前审阅，尤重 IEEE / IEEEtran 会议论文。Triggers: 审论文, 检查 LaTeX, 编译不过, 查引用, 参考文献核对, 图表编号, IEEEtran, proofread paper, review paper, page limit, stale bbl. 只审已完成稿（句级语法逻辑、术语缩写、引用与图表顺序、LaTeX 静态健康、编译版面与图内文字核对），初稿写作归 paper，多席位模拟评审归 academic-paper-reviewer。"
 ---
 
 # Paper Review
@@ -52,38 +52,19 @@ changed again.
 
 ### Step 0b — Local compile environment
 
-> **本机锚点**（随仓库会同步到公开仓，换机以 `check_env.py` 实测为准）：ZCode 工作机
-> TeX Live 2026 在 `D:\Software\texlive\2026\bin\windows`，pdflatex / xelatex / bibtex /
-> booktabs / subfig 等齐全，**无需 --install**；check_layout 所需 PyMuPDF 已装（miniconda python）。
+Estimates are not results, so aim for a local compile before promising any page count. Run:
 
-Estimates are not results, so aim for a local compile. Check the toolchain before promising a page
-count:
-
-```
+```bash
 python scripts/check_env.py --need subfig,dblfloatfix,algorithmic,cite,booktabs
 ```
 
-Reports which engines exist (`pdflatex` / `xelatex` / `lualatex` / `latexmk`), the absolute path of
-each, and whether the listed packages resolve. **Exit code 1 means unusable** — do not tell the
-author to compile until this passes.
+**Exit code 1 means unusable** — do not tell the author to compile until this passes. If TeX Live is missing, state the ~300 MB download size first and install portable (no elevation, outside system drive):
 
-If nothing is installed, install a portable TeX Live with no elevation and outside the system drive:
-
-```
+```bash
 python scripts/check_env.py --install --scheme small --extra subfig,dblfloatfix,algorithmic
 ```
 
-Unattended, roughly 300 MB, into `--texdir` (defaults to a non-system drive), with
-`instopt_adjustpath 0` so PATH is not touched — the script prints the absolute binary paths to call.
-State the download size to the author before running it. Engine choice matters: **`pdflatex` for
-English/IEEE work**, **`xelatex` plus `ctex` and the bundled Fandol fonts for Chinese**. Both engines
-come from the same TeX Live; there is no separate "Chinese LaTeX".
-
-Fix the build sequence before trusting any number. If the bibliography is driven by `.bib`
-(`\bibliography{...}`, no hand-written `thebibliography`), **every measurement must come from four
-passes — `pdflatex → bibtex → pdflatex → pdflatex`**. A `pdflatex`-only run silently reuses whatever
-`main.bbl` is already sitting in the directory, so a `.bib` fix appears to do nothing. Delete
-`main.bbl` before the first build when in doubt, and read `main.blg` for the warning count.
+Engine rule: **`pdflatex` for English/IEEE**, **`xelatex` + `ctex` + Fandol fonts for Chinese**. For `.bib`-driven bibliographies (`\bibliography{...}`), **always run four passes (`pdflatex → bibtex → pdflatex → pdflatex`)** — a `pdflatex`-only run silently reuses a stale `main.bbl`. Delete `main.bbl` before the first build when in doubt and inspect `main.blg`.
 
 ### Step 1 — Static health
 
@@ -125,37 +106,9 @@ worked case where a global replace would have been wrong.
 
 ### Step 4 — Citations and bibliography
 
-Verify that `\bibitem` order equals the order of first citation, that every entry is cited and every
-citation has an entry, and that no literal number appears in the body. Before adding a citation,
-compute where its first appearance would fall: inserting in the middle of the bibliography
-renumbers everything after it.
+Verify that `\bibitem` order equals first-citation order, every entry is cited and every `\cite` resolves, and no literal `[17]` appears in the body. Before adding a citation, check whether inserting mid-list renumbers later entries. Reality and claim support come from the `paper` skill's reference verification package; this step covers numbering, order, and one-to-one mapping.
 
-Reality and claim support are accepted from the `paper` skill's reference verification package
-(original-file status, bibliographic check, support level); this step only covers numbering, order
-and one-to-one mapping.
-
-If a `.bib` file exists alongside a hand-written `thebibliography`, it is a second source of truth
-and will drift. Either delete it or rebuild it as an explicit mirror of the paper's list.
-
-When the bibliography is driven by `.bib` + `IEEEtran.bst` (v1.14), audit five `.bib` traps that
-produce broken or non-compliant output without raising a BibTeX error:
-
-- **Never hardcode `and others` (`et al.`) in `.bib`.** Write out the complete author list from the
-  publisher record. `IEEEtran.bst` (`names.max = 6, names.min = 1`) automatically prints all authors
-  when $\le 6$ and truncates to `First Author et al.` when $\ge 7$, matching the IEEE template rule.
-- **Electronic article numbers (`Art. no.`) must not sit bare in `pages`.** A single number like
-  `pages = {103316}` or `pages = {378}` (no `--` range) is rendered by `IEEEtran.bst` as `p. 103316`
-  (a single page). Use `note = {{Art. no.} 103316}` (or `pages = {{Art. no.} 103316}` when `pages`
-  is otherwise empty); for IEEE journals that have both a page range (`1--14`) and an article ID
-  (`5517414`), keep `pages = {1--14}` and add `note = {{Art. no.} 5517414}`. Always wrap `{Art. no.}`
-  in braces so `IEEEtran.bst` does not lowercase `Art.` to `art.`.
-- **Do not duplicate `author` and `organization` in `@manual`.** `IEEEtran.bst` prints both fields
-  for `@manual`, so putting `European Space Agency` or `JEDEC` in both prints the agency name twice
-  in the same reference. Put the agency in `organization` (or `author`), not both.
-- **Use `url = {https://...}` for online manuals.** `IEEEtran.bst` formats `url` as
-  `. [Online]. Available: https://...`, matching the IEEE conference template.
-- **Sync any companion reference ledger (e.g., `docs/文献引用对照清单.md`).** Check that placeholder
-  DOIs (`xxxxxxx`), wrong DOIs, or stale page ranges (`pp. 1--7` vs. `pp. 1--6`) are updated in lockstep.
+If a `.bib` file coexists with a hand-written `thebibliography`, delete it or mark it as a derived mirror so two sources of truth do not drift. For `.bib` + `IEEEtran.bst`, audit the silent formatting traps in `references/checklist.md` (B9–B14: no hardcoded `and others`, wrap `{Art. no.}` rather than bare single-number `pages`, no duplicate `author`+`organization` in `@manual`, use `url` for online manuals, update Early Access years, and sync any companion reference ledger).
 
 ### Step 5 — Figures and tables
 
@@ -198,32 +151,9 @@ more spots, and fixing three of them is worse than fixing none.
 
 ### Step 6 — Layout and page limit
 
-Measure before cutting. Work out the placement height from the figure's aspect ratio and the width
-factor, convert to column-inches, and compare against the page budget. Treat that arithmetic as
-directional only; the page count must be confirmed by a real compile.
+Measure before cutting. Reduce cost in order: delete redundant content → recompose/widen figure aspect ratio → tighten float widths → relax placement specifiers → revisit `\topfraction`/`\textfraction`. **Never change line spacing, font size, or margins** (template compliance outranks page limit). Full arithmetic is in `references/latex-ieee.md`.
 
-Reduce cost in this order: delete redundant content, shrink or recompose figures, tighten float
-widths, relax placement specifiers, and only then revisit any `\topfraction` / `\textfraction`
-override that was added for full-width floats. Never change line spacing, font size or margins —
-conference templates forbid overriding the default typesetting, and that is a rejection risk.
-Details and the arithmetic are in `references/latex-ieee.md`.
-
-🔴 The page budget is a **step function, not a length**. Measured on one 6-page paper: a two-word
-deletion in the conclusion flipped it to 7 pages; a word-neutral rewrite of that same sentence also
-flipped it; a five-word addition elsewhere was free. So:
-
-- Never predict a delta, in either direction. Apply the edit to a scratch copy, compile, count.
-- When an edit flips the count, do not drop it — look for a **comparable trim in the same paragraph
-  or region** and land the two together. Edits that each flip alone are frequently free as a pair,
-  because the paragraph re-breaks as a whole.
-- Know the sensitive regions: the conclusion's final paragraph, the abstract/keywords block at the
-  top of page 1 (it wraps, and one extra wrapped line costs a page), and any paragraph whose last
-  line already ends on a column break.
-- **A figure re-export can cost a page with no text change at all.** Aspect ratio sets the printed
-  height; re-measure after every figure replacement, and measure the width threshold rather than
-  computing it (on one instance `0.72` and `0.70` were still 7 pages; `0.68` and `0.66` gave 6).
-  Shrinking the width to absorb a taller figure also shrinks the in-figure type — prefer re-designing
-  the panel to a wider aspect.
+🔴 **The page budget is a step function, not a length.** Never predict a page-count delta: apply edits to a scratch copy, compile, and count. When an edit flips the page count, try a comparable trim in the same paragraph/region (edits that flip alone often cancel as a pair). Re-measure after every figure replacement — a taller aspect ratio can add a page with zero text change (prefer wider figure aspect over shrinking `\includegraphics` width, which shrinks in-figure text). Sensitive regions: abstract/keywords on page 1, column-break tail lines, and the final conclusion paragraph.
 
 ### Step 6b — Verify against a real compile
 
@@ -316,36 +246,13 @@ Report these as a short table with what is confirmed and what is still open.
 
 ## Red lines
 
-- Do not change line spacing, font size or margins. Template compliance outranks a page limit.
-- Do not apply a global replace before reading every occurrence in context.
-- Do not reorder or renumber figures without re-running the numbering and reference-order checks.
-- Do not "unify" a term that appears in the change log as deliberately kept.
-- Do not claim a page count or a layout outcome without a real compile; label estimates as estimates.
-- Do not edit more than the author asked for without flagging it explicitly and offering a one-word
-  revert.
-- Do not edit a formal `.md` with a tool that normalises Markdown; it will rewrite `~`, `\_` and
-  every table in the file. Write the file directly and check the diff line count afterwards.
-- Do not predict a page-count delta, in either direction. Measure it — and when a measured edit flips
-  the count, try the paired trim before reporting it as unaffordable.
-- Do not report a defect produced by your own tooling before checking the tool. Position indices,
-  unescaped regex metacharacters and PDF hyphenation have each produced false positives here;
-  corroborate with a second, independent route.
-- Do not assume one place holds a claim. A corrected causal statement typically lives in six or more:
-  abstract, contribution list, the section, both figure captions, the text inside the figures, the
-  conclusion. Sweep them in one pass, then re-check numbering.
-- Do not treat the text as finished while a figure still disagrees with it. Figure-internal wording
-  needs a new export — a different owner, and a different deadline.
-- Do not decide funding attribution, anonymity handling or author-name style on the author's behalf.
-  Present the evidence and the options; those are their calls.
-- **Never invent a citation, a number or a result.** A reference you cannot verify gets marked for the
-  author, not filled in with a plausible author and year; a claim with no evidence gets softened or
-  cut. Polishing must not change a claim's strength — turning `may` into `does`, or `consistent with`
-  into `caused`, is fabrication rather than editing, and the reverse (flattening a supported claim into
-  a vacuous sentence) is its own kind of damage.
-- Do not let simulated results read as measured ones. When the evidence behind a claim is simulation,
-  the sentence has to say so.
-- When asked to rewrite, propose the outline first and get it approved. Restructuring silently turns a
-  requested polish into an unrequested rewrite.
+- **Never invent a citation, number, or result**, and never alter claim strength while polishing (`may` ≠ `does`, `consistent with` ≠ `caused`, simulation ≠ measured).
+- Never override line spacing, font size, or margins; never claim or predict a page-count outcome without a real compile.
+- Never run a global replace without reading every match in context; never "unify" a term marked deliberately kept in the change log.
+- Never edit a formal `.md` with a tool that normalises Markdown (`~`, `\_`, tables); write directly and verify diff line count.
+- Never report a tooling defect without corroborating via a second route (strip PDF hyphenation/whitespace before string matching).
+- Never decide funding attribution, anonymity, or author-name style on the author's behalf; never silently restructure a requested polish into a rewrite without outline approval.
+- Sweep every place a claim lives (abstract, contributions, body, captions, in-figure PDF text, conclusion) in one pass; treat figure-internal wording mismatches as a separate figure re-export task.
 
 ## Resources
 

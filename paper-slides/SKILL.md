@@ -1,6 +1,6 @@
 ---
 name: paper-slides
-description: "国际学术会议（IEEE/ACM/CCF/顶刊）汇报 PPT 与逐词讲稿端到端技能：事实闭环零脑补、白底深蓝反 AI 视觉、内容页零装饰图标、结论加因果的页面语言、大会级大字号、python-pptx 生成、COM 无头渲染质检、既有 deck 安全改稿（样式继承、表格、坐标容差、锁文件）、notes 与 HTML 提词器双向同步、数字读音化、字数时长记账、A4 打印 PDF。Triggers: 会议汇报, 会议PPT, 学术PPT, 论文PPT, 答辩PPT, 做汇报PPT, 改PPT, 讲稿, 提词器, conference slides, oral presentation."
+description: "国际学术会议（IEEE/ACM/CCF/顶刊）汇报 PPT 与逐词讲稿端到端技能。Triggers: 会议汇报, 会议PPT, 学术PPT, 论文PPT, 答辩PPT, 做汇报PPT, 改PPT, 讲稿, 提词器, conference slides, oral presentation. 涵盖事实闭环、白底深蓝反 AI 视觉、零装饰图标、大会级字号、python-pptx 生成、独立 COM 渲染、deck 安全改稿与提词器同步。"
 metadata:
   version: "1.4.0"
   last_updated: "2026-11-30"
@@ -27,7 +27,7 @@ metadata:
 - 原文只写 "future in-orbit validation"，幻灯片只能写 In-Orbit Flight Demonstration，不得冠以具体卫星名或计划代号。
 - 未在论文署名或致谢出现的合作方、发射场、载荷，一律不写。
 - 拿不准的数字标「待核实」，不要四舍五入后当原始值用。
-- 完稿后对 PPT、Markdown、HTML 三份产物做**反向检索**：论文未出现的轮次、阈值、温度、飞行计划、机构名，命中即删（典型：`15 runs`、`500 ms`、`<54°C`、天算飞行）。
+- 完稿后对 PPT、Markdown、HTML 三份产物做**反向检索**：论文未出现的轮次、阈值、计划代号、合作机构名，命中即删。
 
 ### 1.2 反 AI 视觉
 - 一条铁律：**纯白底 + 牛津深蓝 + 炭黑/石板灰，零渐变、零荧光、零暗黑风**。具体色值只在 §二 维护。
@@ -53,20 +53,20 @@ metadata:
 - 层次靠字号、留白、分隔线与数字排版建立；**不靠图标和装饰**。留白多的页优先放大正文，而不是加图标。
 
 ### 1.6 语速对齐的逐词讲稿
-- **按实测语速记账**：非母语技术报告 `90~110 词/分钟`；本用户偏慢，约 `95~105`。先让讲者读 1 分钟样本再定。
+- **按实测语速记账**：非母语英文技术报告通常 `90~110 词/分钟`（先让讲者读 1 分钟样本定基准，不要套通用 140 词/分）。
 - 换算：`词数 ÷ 语速 × 60 = 秒`。示例：`45 秒槽位 ≈ 70~80 词`；`8 分钟 ≈ 760~840 词`。
 - **数字读音化会让词数上涨约 10~15%**，改完必须重算整张时间表。
 - 交付三件套：PPTX speaker notes（含页标题/时间/词数/`[Transition]`）、单文件 HTML 提词器（计时器 + 可编辑）、可打印 PDF。
 
 ### 1.7 封面规范
-- 纯白底、零装饰；双翼机构 Logo **严格底边对齐**（宽高比不同时按基线逆推 `top`，§3.7）。
+- 纯白底、零装饰；双翼机构 Logo **严格底边对齐**（宽高比不同时按基线逆推 `top`，§3.8）。
 - 主标题水平居中、`40~44pt` 粗体，垂直 50~55% 黄金带；不加色块衬底/描边/发光。
 - 内容只保留：标题 + 一句研究范围（不含数字）+ 一句核心贡献 + 作者/单位。**不列试验参数卡、不放算力指标**。
 - 贡献句可用两段式：`This is a report of …` + 加粗 `Hardening lesson: …`；两段都居中，第二段不要以小写词起行。
 - 页脚只放会议名 + **完整论文标题**；是否保留作者署名由用户决定，不默认截短大写简称。
 
 ### 1.8 贡献页
-- 总结页的贡献必须对应论文声明的贡献（如系统级表征、新失效模式、跨层归因、加固要求），**不是试验参数**（`4 nm`、`1–3 年`、`6.28 W`）。
+- 总结页的贡献必须对应论文声明的贡献（方法创新、新现象/失效模式、跨层归因、设计准则等），**不是实验规格参数**。
 - 参数只作为 13pt 说明或证据，放在贡献卡下方，不占标题位。
 - 四项贡献可用整页 2×2 大卡；说明控制在 2 行内，贴底就降字号或删字。
 - future work 只写论文原文提到的内容，不虚构飞行、探测或合作计划。
@@ -128,7 +128,7 @@ cap.text_frame.paragraphs[0].font.size = Pt(8.5) if len(text) > 45 else Pt(9.5)
 - **文本匹配不到**：先 `dump` 出实际文本；文本含换行或 run 被拆分时，字面量替换必然漏。
 - **坐标匹配不到**：96 DPI 取整（如 `76.8 px`），严格相等会漏；用 `±2 px` 容差 + 排序。圆角卡片常带空文本框，不能只按文本找形状。
 - **布局被批量移动弄乱**：清空该区域重建（如 2×2 卡片），不要在错位上继续打补丁。
-- **notes 局部替换会坏**：曾把备注改成乱码、丢数字（`0.053 W/min`、`742.6/745.0 mA`）。备注按整页重写，改完读回。
+- **notes 局部替换会坏**：局部正则替换容易引入乱码或丢测量值；备注一律按整页重写，改完读回。
 - **文件被 PowerPoint 占用**：存在 `~$` 锁或保存被拒时不要强写；等用户关闭或等 COM 收尾后重试。
 - **控制台乱码**：GBK 终端把破折号显示成乱码不代表文件损坏；导出 UTF-8 文本核对实际内容。
 
@@ -163,15 +163,19 @@ python scripts/deck.py width --text "Independent, complete reset path" --px 215 
 - 新增页优先复用文件末尾已有的空白页，不要插页——插入会打乱既有页码与 HTML 映射。
 
 ### 3.7 COM 无头导出 PNG
-```powershell
-Stop-Process -Name POWERPNT -Force -ErrorAction SilentlyContinue
-$pp = New-Object -ComObject PowerPoint.Application
-$pres = $pp.Presentations.Open($path, msoTrue, msoFalse, msoFalse)   # ReadOnly
-for ($i=1; $i -le $pres.Slides.Count; $i++) {
-  $pres.Slides.Item($i).Export("$out\slide-{0:D2}.png" -f $i, "PNG", 1280, 720)
-}
-$pres.Close(); $pp.Quit()
-Stop-Process -Name POWERPNT -Force -ErrorAction SilentlyContinue
+使用独立 PowerPoint COM 实例（`DispatchEx`）只读打开并导出，**严禁 `Stop-Process -Name POWERPNT -Force`**——用户可能开着未保存的幻灯片：
+```python
+import win32com.client as win32
+from pathlib import Path
+
+pp = win32.DispatchEx("PowerPoint.Application")   # 独立进程，不碰用户会话
+pres = pp.Presentations.Open(str(Path(path).resolve()), WithWindow=False, ReadOnly=True)
+try:
+    for i in range(1, pres.Slides.Count + 1):
+        pres.Slides.Item(i).Export(str(Path(out) / f"slide-{i:02d}.png"), "PNG", 1280, 720)
+finally:
+    pres.Close()
+    pp.Quit()
 ```
 导出后回填 HTML：base64 内嵌 → 解码后与 PNG 比 md5，逐张确认，别只看文件大小。
 
@@ -188,10 +192,9 @@ logo_r = slide.shapes.add_picture(p_right, Inches(13.333 - 0.6) - w_r, target_bo
 
 ### 4.1 讲稿写法
 - **数字写成可照读形式**：科学计数法、长数字、单位缩写、变量名全部读音化（`1×10⁷` → `one times ten to the seventh`，`534 s` → `five hundred thirty-four seconds`）；简单的小数/整数（`6.28 W`、`28 V`、`2.4 s`）可保留数字。
-- **缩写按字母读就用连字符**：`S-E-F-I`、`P-M-I-C`、`M-E-V`；有通行读音就用通行的（`COTS` → `cots`）；普通单位读全称（`watts`、`volts`、`seconds`）。不要写 `GFLOPS` 这类无法照读的紧凑形式，写 `gigaflops`。
-- **读音化禁止四舍五入**：`1471.8 mA` 读 `one thousand four hundred seventy-one point eight`，不是 `…seventy-two`；数值以论文原始测量为准，全局只留一个版本。
-- **生僻词换口语**：`phenomenology` → `what we observed`，`forensics` → `ruling out causes`，`sequencer` → `power-control chip`，`decoupling` → `capacitors`，`avionics` → `satellite electronics`，`in-band/out-of-band` → `inside the module` / `independent supervisor`。
-- 一句一意，长句拆短；每页词数 ≤ 槽位秒数 ÷ 60 × 语速。
+- **缩写按字母读就用连字符**（如 `S-E-F-I`、`P-M-I-C`）；有通行读音用通行写法；普通单位读全称（`watts`、`volts`、`seconds`），不写 `GFLOPS` 类紧凑缩写而写 `gigaflops`。
+- **读音化禁止四舍五入**：数值以论文原始测量为准，全局只留一个版本。
+- **生僻书面词换口语**（硬件类对照示例见 `references/hardware-case.md`）；一句一意，长句拆短；每页词数 ≤ 槽位秒数 ÷ 60 × 语速。
 - 讲稿可以比幻灯片多信息，但不能多**结论**：幻灯片没画的结论，讲稿里也不许出现。
 - 论文只论证了其中一条时，讲稿要点明（`Only the first is proven here.`），别把通用建议说成实验结论。
 
@@ -228,20 +231,19 @@ h3 { break-after: avoid !important; }
 
 ---
 
-## 五、10~12 页学术会议范式（8~12 分钟）
+## 五、10~12 页通用学术会议范式（8~12 分钟）
 
-- **1 Title**：题名 + 双翼 Logo 底对齐 + 一句研究范围 + 一句核心贡献 + 汇报人/日期；不列参数卡，不放假 3D/星空图。
-- **2 Background**：应用场景 → 算力/带宽矛盾 → 本文问题。
-- **3 Research Gap**：已有工作局限 vs 本文突破，3 个研究问题（建议按「容差 / 失效路径 / 可恢复性」组织）。
-- **4 Hardware & Beam**：器件爆炸图 + 粒子输运（如 NIST PSTAR）表/曲线；口播讲「性能强 → 集成度高 → 辐射下故障点更多」，不逐项念规格。
-- **5 Facility & Telemetry**：束流参数、遥测拓扑、现场照片。
-- **6 Timeline**：功率曲线 + 级联失效时序表。
-- **7 Signatures**：母线稳定性、异常平台、物理边界约束条。
-- **8 Elimination**：自顶向下排除树 + 法医矩阵。
-- **9 Mechanism**：拓扑图 + 4 步死锁循环 + 判据；末尾加一句架构结论（如「这不是计算崩溃，而是供电/复位架构失效」），把器件事件提升为航电结论。
-- **10 Hardening**：失败教训 → 3 条并列加固措施（标签同构，§1.3）。
-- **11 Summary**：整页 2×2 四条论文贡献 + 原文提到的 future work（不得虚构）；参数只作 13pt 证据说明。
-- **12 Conclusion / Thank you**：结论卡 + 资助 + Q&A 引导；单独成页时前面正文页收束，不重复 Thank you。
+按「问题 → 缺口 → 设计/实验 → 证据与机理 → 启示与贡献」组织，不套单领域模板（硬件/辐照论文完整 12 页案例见 `references/hardware-case.md`）：
+
+- **1 Title**：题名 + 双翼 Logo 底对齐 + 一句研究范围 + 一句核心贡献 + 汇报人/日期；不列实验参数卡。
+- **2 Background / Motivation**：应用场景 → 核心矛盾 → 本文要解决的问题。
+- **3 Research Gap & Questions**：现有工作的技术瓶颈 → 本文切入点与 2–3 个研究问题。
+- **4–5 Method / Experimental Setup**：核心方法框架或实验平台与观测手段（讲设计动机与关键变量，不逐项念规格表）。
+- **6–8 Results, Ablation & Attribution**：主实验结果 → 关键现象/消融分析 → 排除法或对照归因（每页一条结论 + 支撑图/表）。
+- **9 Mechanism / Deep Insight**：把观测收敛成可复用的机理或架构级结论。
+- **10 Design Implications / Takeaways**：基于前文证据提炼 2–3 条并列可落地启示（标签同构，§1.3）。
+- **11 Summary & Contributions**：整页 2×2 论文声明贡献 + 原文有据的 future work；实验参数只作 13pt 证据说明。
+- **12 Conclusion / Q&A**：核心结论卡 + 资助致谢 + Q&A 引导（避免与第 11 页重复 Thank you）。
 
 讲稿结构建议：时间分配表（页/内容/起止/时长/词数/「这一页只讲一件事」）→ 逐页英文口语稿 + 中文对照 + 提示 → 2 分钟问答预案（8 条左右）→ 控时应急 → 发音与术语表 → 关键数字核对表。
 

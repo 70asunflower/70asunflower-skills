@@ -1,6 +1,6 @@
 ---
 name: paper
-description: "工程类学术论文的写作与打磨：从故事线、大纲、初稿，到引用核查（原件 + 题录 + 支撑性判定）、版面预算、投稿打包。六个可执行模式——audit（严苛审查）、rewrite（精修替换）、causal-chain（物理因果链补齐）、forensic（三维正交排除归因）、cite-lint（引用升序自检）、budget-control（双栏页数预算剪裁）。含十项工程写作铁律、反模式库、参考文献核查包、IEEE 会议模板与投稿清单。Triggers: 写论文, 起草论文, 论文初稿, 论文结构, 改论文, 润色论文, 论文修改意见, 因果链, 归因分析, 引用升序, 参考文献核查, 文献核查, 页数超了, 版面预算, 投稿打包, IEEE paper, engineering paper."
+description: "工程类学术论文的写作与打磨（故事线、大纲、初稿、归因、引用核查、版面预算、投稿打包）。Triggers: 写论文, 起草论文, 论文初稿, 论文结构, 改论文, 润色论文, 因果链, 归因分析, 引用升序, 参考文献核查, 页数超了, 版面预算, 投稿打包, IEEE paper. 六个可执行模式（audit/rewrite/causal-chain/forensic/cite-lint/budget-control）与 IEEE 模板清单。"
 metadata:
   version: "1.1.0"
   last_updated: "2026-11-26"

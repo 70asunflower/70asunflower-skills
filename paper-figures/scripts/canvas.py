@@ -13,7 +13,7 @@
   pptx = cm, 原点左上, y 向下 (PPT 惯例, 见 dump_pptx_layout)
 
 用法(matplotlib 管线):
-    import sys; sys.path.insert(0, r"C:/Users/qilin/.zcode/skills/paper-figures/scripts")
+    import sys; sys.path.insert(0, r"<paper-figures skill dir>/scripts")
     from canvas import Canvas
     fig = plt.figure(figsize=(3.4, 3.2)); ax = fig.add_subplot(111)
     c = Canvas(fig, default_ax=ax)

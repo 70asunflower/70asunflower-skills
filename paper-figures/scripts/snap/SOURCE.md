@@ -5,19 +5,12 @@
 ## 真相源
 
 ```
-D:\Project\Zcode\snap\code\snap.mjs     ← 主项目，所有修改在这里做
+<snap 工具主项目>/code/snap.mjs     ← 主项目，所有修改在这里做（同机参照 snap 技能）
 ```
 
 ## 同步
 
-主项目更新后，把新版覆盖过来：
-
-```bash
-cp "D:/Project/Zcode/snap/code/snap.mjs" \
-   "D:/Project/workspace/my_github/70asunflower-skills/paper-figures/scripts/snap/snap.mjs"
-```
-
-改完跑一遍主项目的回归：`node D:/Project/Zcode/snap/code/tests/run-tests.mjs`。
+主项目更新后，把新版覆盖到本目录的 `snap.mjs`，并在主项目跑 `node tests/run-tests.mjs` 回归。
 
 ## 什么时候用它
 
