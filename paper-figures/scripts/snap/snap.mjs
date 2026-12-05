@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 
 const EXIT = {
   OK: 0,
@@ -42,42 +42,50 @@ function log(msg) {
 }
 
 function usage(out = process.stdout) {
-  out.write(`snap ${VERSION} - screenshot / audit / diff a web page with headless Chrome
+  out.write(`snap ${VERSION} - screenshot / audit / diff / batch a web page with headless Chrome
 
 Usage:
   node snap.mjs <url|file.html> [options]          screenshot mode
   node snap.mjs <url|file.html> --audit            audit mode, JSON report on stdout
   node snap.mjs <url|file.html> --check            baseline check mode, JSON on stdout
   node snap.mjs --diff <a.png> <b.png> [options]   pixel diff mode
+  node snap.mjs --batch <jobs.json> [options]      batch mode, JSON summary on stdout
 
 Options:
-  --selector <css>   capture the first element matching the CSS selector
-  --clip x,y,w,h     capture a page-coordinate region
-  --pad N            expand selector/clip capture region by N px (default 0)
-  --full             capture the whole page
-  --vw N --vh N      viewport size (default 1280x800)
-  --scale N          device scale factor (default 1)
-  --color-scheme <s> dark | light | auto, pin prefers-color-scheme (default auto)
-  --dark             alias of --color-scheme dark
-  --media <type>     emulate media type ('screen' or 'print')
-  --ignore <css>     paint matched elements flat before capture (repeatable)
-  --wait N           extra wait in ms after fonts and images settle
-  --a11y             audit mode: also check contrast, font size, alt, tap size
-  --fail-on <kinds>  audit gate: broken,overflow,clipped,console,a11y or all
-  --strict           alias of --fail-on all
-  --threshold N      diff mode: per-channel tolerance 0-255 (default 16)
-  --align <mode>     diff mode: align sizes with top, bottom or min
-  --region-gap N     diff mode: merge diff regions closer than N px (default 12)
-  --check            baseline check: screenshot and compare with the baseline
-  --baseline-dir <p> baseline directory (default .snap/baseline)
-  --update-baseline  overwrite the baseline with this run
-  --max-ratio N      baseline check: allowed diff ratio (default 0)
-  -o <file>          output path (default ./snap-<timestamp>.png,
-                     ./snap-diff-<timestamp>.png)
+  --selector <css>    capture the first element matching the CSS selector
+  --clip x,y,w,h      capture a page-coordinate region
+  --pad N             expand selector/clip capture region by N px (default 0)
+  --full              capture the whole page
+  --vw N --vh N       viewport size (default 1280x800)
+  --scale N           device scale factor (default 1)
+  --color-scheme <s>  dark | light | auto, pin prefers-color-scheme (default auto)
+  --dark              alias of --color-scheme dark
+  --media <type>      emulate media type ('screen' or 'print')
+  --ignore <css>      paint matched elements flat before capture (repeatable)
+  --wait-for <css>    wait until the CSS selector appears in DOM before settling
+  --wait-timeout N    timeout in ms for --wait-for (default 15000)
+  --wait N            extra wait in ms after fonts and images settle
+  --json              screenshot mode: print structured JSON result on stdout
+  --a11y              audit mode: also check contrast, font size, alt, tap size
+  --fail-on <kinds>   audit gate: broken,overflow,clipped,console,a11y or all
+  --strict            alias of --fail-on all
+  --threshold N       diff/check mode: per-channel tolerance 0-255 (default 16)
+  --align <mode>      diff/check mode: align sizes with top, bottom or min
+  --region-gap N      diff/check mode: merge diff regions closer than N px (default 12)
+  --check             baseline check: screenshot and compare with the baseline
+  --baseline-dir <p>  baseline directory (default .snap/baseline)
+  --update-baseline   overwrite the baseline with this run
+  --max-ratio N       baseline check: allowed diff ratio (default 0)
+  --batch <file.json> run multiple screenshot/audit/check jobs in one browser session
+  --fail-fast         batch mode: stop on the first failed job
+  -o <file>           output path (default ./snap-<timestamp>.png,
+                      ./snap-diff-<timestamp>.png; optional JSON for audit/batch)
+  -v, --version       print version and exit
+  -h, --help          print this help and exit
 
 Environment:
-  CHROME             full path to Chrome or Edge executable, set it when
-                     browser is not installed at default locations
+  CHROME              full path to Chrome or Edge executable, set it when
+                      browser is not installed at default locations
 
 Exit codes: 0 ok | 1 runtime error | 2 usage | 3 chrome not found |
             4 page load failed | 5 selector not found | 6 diff size mismatch |
@@ -85,11 +93,61 @@ Exit codes: 0 ok | 1 runtime error | 2 usage | 3 chrome not found |
 `);
 }
 
+const DEFAULT_OPTS = {
+  vw: 1280,
+  vh: 800,
+  scale: 1,
+  wait: 0,
+  waitFor: '',
+  waitTimeout: 15000,
+  threshold: 16,
+  pad: 0,
+  colorScheme: 'auto',
+  media: '',
+  ignore: [],
+  failOn: '',
+  a11y: false,
+  align: 'strict',
+  regionGap: 12,
+  maxRatio: 0,
+  baselineDir: '.snap/baseline',
+  full: false,
+  audit: false,
+  check: false,
+  updateBaseline: false,
+  json: false,
+  failFast: false,
+  selector: '',
+  clip: '',
+};
+
+const NUM_BOUNDS = {
+  pad: [0, 10000],
+  vw: [16, 20000],
+  vh: [16, 200000],
+  scale: [1, 8],
+  wait: [0, 600000],
+  waitTimeout: [100, 600000],
+  threshold: [0, 255],
+  regionGap: [0, 1000],
+  maxRatio: [0, 1],
+};
+
+const ENUM_ALLOWED = {
+  colorScheme: ['dark', 'light', 'auto'],
+  align: ['top', 'bottom', 'min', 'strict'],
+};
+
 function parseArgs(argv) {
   const args = {
-    _: [], vw: 1280, vh: 800, scale: 1, wait: 0, threshold: 16, pad: 0,
-    colorScheme: 'auto', media: '', ignore: [], failOn: '', a11y: false,
-    align: 'strict', regionGap: 12, maxRatio: 0, baselineDir: '.snap/baseline',
+    ...DEFAULT_OPTS,
+    ignore: [],
+    _: [],
+    _explicit: new Set(),
+  };
+  const set = (name, value) => {
+    args[name] = value;
+    args._explicit.add(name);
   };
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
@@ -97,42 +155,50 @@ function parseArgs(argv) {
       if (i + 1 >= argv.length) throw new Error(`missing value for ${t}`);
       return argv[++i];
     };
-    const num = (name, min, max) => {
+    const num = (name) => {
+      const [min, max] = NUM_BOUNDS[name];
       const n = Number(val());
       if (!Number.isFinite(n) || n < min || n > max) throw new Error(`invalid value for ${t}`);
-      args[name] = n;
+      set(name, n);
     };
-    const oneOf = (name, allowed) => {
+    const oneOf = (name) => {
+      const allowed = ENUM_ALLOWED[name];
       const v = val();
       if (!allowed.includes(v)) throw new Error(`invalid value for ${t}: ${v} (expected ${allowed.join(' | ')})`);
-      args[name] = v;
+      set(name, v);
     };
     switch (t) {
       case '-h': case '--help': args.help = true; break;
-      case '--audit': args.audit = true; break;
-      case '--full': args.full = true; break;
+      case '-v': case '--version': args.version = true; break;
+      case '--audit': set('audit', true); break;
+      case '--full': set('full', true); break;
       case '--diff': args.diff = true; break;
-      case '--check': args.check = true; break;
-      case '--update-baseline': args.updateBaseline = true; break;
-      case '--a11y': args.a11y = true; break;
-      case '--strict': args.failOn = 'all'; break;
-      case '--dark': args.colorScheme = 'dark'; break;
-      case '--selector': args.selector = val(); break;
-      case '--clip': args.clip = val(); break;
-      case '--media': args.media = val(); break;
-      case '--ignore': args.ignore.push(val()); break;
-      case '--fail-on': args.failOn = val(); break;
-      case '--baseline-dir': args.baselineDir = val(); break;
-      case '--color-scheme': oneOf('colorScheme', ['dark', 'light', 'auto']); break;
-      case '--align': oneOf('align', ['top', 'bottom', 'min', 'strict']); break;
-      case '--pad': case '--padding': num('pad', 0, 10000); break;
-      case '--vw': num('vw', 16, 20000); break;
-      case '--vh': num('vh', 16, 200000); break;
-      case '--scale': num('scale', 1, 8); break;
-      case '--wait': num('wait', 0, 600000); break;
-      case '--threshold': num('threshold', 0, 255); break;
-      case '--region-gap': num('regionGap', 0, 1000); break;
-      case '--max-ratio': num('maxRatio', 0, 1); break;
+      case '--check': set('check', true); break;
+      case '--update-baseline': set('updateBaseline', true); break;
+      case '--a11y': set('a11y', true); break;
+      case '--json': set('json', true); break;
+      case '--fail-fast': set('failFast', true); break;
+      case '--strict': set('failOn', 'all'); break;
+      case '--dark': set('colorScheme', 'dark'); break;
+      case '--batch': args.batch = val(); break;
+      case '--selector': set('selector', val()); break;
+      case '--clip': set('clip', val()); break;
+      case '--media': set('media', val()); break;
+      case '--wait-for': set('waitFor', val()); break;
+      case '--ignore': args.ignore.push(val()); args._explicit.add('ignore'); break;
+      case '--fail-on': set('failOn', val()); break;
+      case '--baseline-dir': set('baselineDir', val()); break;
+      case '--color-scheme': oneOf('colorScheme'); break;
+      case '--align': oneOf('align'); break;
+      case '--pad': case '--padding': num('pad'); break;
+      case '--vw': num('vw'); break;
+      case '--vh': num('vh'); break;
+      case '--scale': num('scale'); break;
+      case '--wait': num('wait'); break;
+      case '--wait-timeout': num('waitTimeout'); break;
+      case '--threshold': num('threshold'); break;
+      case '--region-gap': num('regionGap'); break;
+      case '--max-ratio': num('maxRatio'); break;
       case '-o': args.output = val(); break;
       default:
         if (t.startsWith('-') && t !== '-') throw new Error(`unknown option: ${t}`);
@@ -155,9 +221,9 @@ function parseFailKinds(raw) {
   return [...new Set(kinds)];
 }
 
-function resolveInput(raw) {
+function resolveInput(raw, baseDir = process.cwd()) {
   if (/^https?:\/\//i.test(raw)) return raw;
-  const abs = path.resolve(raw);
+  const abs = path.resolve(baseDir, raw);
   if (!fs.existsSync(abs)) {
     const err = new Error(`input not found: ${raw}`);
     err.exitCode = EXIT.USAGE;
@@ -241,6 +307,17 @@ class CDP {
       }, timeoutMs);
       this.waiters.push(w);
     });
+  }
+
+  clearSession(sessionId) {
+    if (!sessionId) return;
+    this.events = this.events.filter((e) => e.sessionId !== sessionId);
+    for (let i = this.waiters.length - 1; i >= 0; i--) {
+      if (this.waiters[i].sessionId === sessionId) {
+        const w = this.waiters.splice(i, 1)[0];
+        clearTimeout(w.timer);
+      }
+    }
   }
 
   close() {
@@ -342,6 +419,11 @@ process.once('SIGINT', () => handleSignal('SIGINT'));
 process.once('SIGTERM', () => handleSignal('SIGTERM'));
 
 async function launchChrome() {
+  if (typeof WebSocket !== 'function') {
+    const err = new Error(`Node.js 22+ is required for built-in WebSocket (current: ${process.version})`);
+    err.exitCode = EXIT.RUNTIME;
+    throw err;
+  }
   const exe = findChrome();
   if (!exe) {
     const err = new Error('Google Chrome or Microsoft Edge not found; install one or set the CHROME environment variable');
@@ -393,7 +475,16 @@ async function openPage(cdp) {
   await cdp.send('Runtime.enable', {}, sessionId);
   await cdp.send('Log.enable', {}, sessionId);
   await cdp.send('Network.enable', {}, sessionId);
-  return sessionId;
+  return { targetId, sessionId };
+}
+
+async function closePage(cdp, targetId, sessionId) {
+  try {
+    if (targetId) await cdp.send('Target.closeTarget', { targetId }, undefined, 10000);
+  } catch {
+    // target may already be closed
+  }
+  cdp.clearSession(sessionId);
 }
 
 async function evaluate(cdp, sessionId, expression, { awaitPromise = false, timeoutMs = 30000 } = {}) {
@@ -412,12 +503,22 @@ const SETTLE_SCRIPT = `(async () => {
   return true;
 })()`;
 
-async function navigateAndSettle(cdp, sessionId, url, extraWaitMs) {
+async function navigateAndSettle(cdp, sessionId, url, { extraWaitMs = 0, waitFor = '', waitTimeout = 15000 } = {}) {
   const t0 = Date.now();
-  await cdp.send('Page.navigate', { url }, sessionId);
+  const navRes = await cdp.send('Page.navigate', { url }, sessionId);
+  if (navRes && navRes.errorText) {
+    const err = new Error(`page load failed (${navRes.errorText}): ${url}`);
+    err.exitCode = EXIT.LOAD_FAILED;
+    throw err;
+  }
   const deadline = Date.now() + 45000;
   for (;;) {
     const state = await evaluate(cdp, sessionId, '({ ready: document.readyState, href: location.href })').catch(() => null);
+    if (state && typeof state.href === 'string' && state.href.startsWith('chrome-error://')) {
+      const err = new Error(`page load failed (browser error page): ${url}`);
+      err.exitCode = EXIT.LOAD_FAILED;
+      throw err;
+    }
     if (state && state.ready === 'complete' && state.href !== 'about:blank') break;
     if (Date.now() > deadline) {
       const err = new Error(`page load failed or timed out: ${url}`);
@@ -425,6 +526,28 @@ async function navigateAndSettle(cdp, sessionId, url, extraWaitMs) {
       throw err;
     }
     await new Promise((r) => setTimeout(r, 120));
+  }
+  if (waitFor) {
+    const waitDeadline = Date.now() + waitTimeout;
+    const probeExpr = `(() => {
+      try { return { ok: true, found: Boolean(document.querySelector(${JSON.stringify(waitFor)})) }; }
+      catch (e) { return { ok: false, error: e && e.message ? e.message : String(e) }; }
+    })()`;
+    for (;;) {
+      const probe = await evaluate(cdp, sessionId, probeExpr).catch(() => null);
+      if (probe && !probe.ok) {
+        const err = new Error(`invalid CSS selector for --wait-for: ${waitFor} (${probe.error})`);
+        err.exitCode = EXIT.USAGE;
+        throw err;
+      }
+      if (probe && probe.found) break;
+      if (Date.now() > waitDeadline) {
+        const err = new Error(`timed out after ${waitTimeout} ms waiting for selector: ${waitFor}`);
+        err.exitCode = EXIT.SELECTOR_NOT_FOUND;
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
   await evaluate(cdp, sessionId, SETTLE_SCRIPT, { awaitPromise: true, timeoutMs: 30000 });
   if (extraWaitMs > 0) await new Promise((r) => setTimeout(r, extraWaitMs));
@@ -505,18 +628,21 @@ async function applyIgnore(cdp, sessionId, selectors) {
   return count || 0;
 }
 
-async function preparePage(args, rawInput) {
-  const url = resolveInput(rawInput);
-  const session = await launchChrome();
+async function preparePageOnSession(session, args, rawInput, baseDir = process.cwd()) {
+  const url = resolveInput(rawInput, baseDir);
+  const { targetId, sessionId } = await openPage(session.cdp);
   try {
-    const sessionId = await openPage(session.cdp);
     await emulate(session.cdp, sessionId, args);
-    const loadMs = await navigateAndSettle(session.cdp, sessionId, url, args.wait);
+    const loadMs = await navigateAndSettle(session.cdp, sessionId, url, {
+      extraWaitMs: args.wait,
+      waitFor: args.waitFor,
+      waitTimeout: args.waitTimeout,
+    });
     log(`page loaded in ${loadMs} ms`);
     await applyIgnore(session.cdp, sessionId, args.ignore);
-    return { session, sessionId, url, loadMs };
+    return { session, targetId, sessionId, url, loadMs };
   } catch (err) {
-    await shutdown(session);
+    await closePage(session.cdp, targetId, sessionId);
     throw err;
   }
 }
@@ -671,6 +797,13 @@ function auditScript(includeA11y) {
 function collectConsoleErrors(cdp, sessionId) {
   const errors = [];
   const seen = new Set();
+  const reqUrls = new Map();
+  for (const evt of cdp.events) {
+    if (evt.sessionId !== sessionId) continue;
+    if (evt.method === 'Network.requestWillBeSent' && evt.params && evt.params.requestId && evt.params.request) {
+      reqUrls.set(evt.params.requestId, evt.params.request.url);
+    }
+  }
   const push = (err) => {
     const key = `${err.type}|${err.text}|${err.url || ''}`;
     if (!seen.has(key)) {
@@ -690,7 +823,11 @@ function collectConsoleErrors(cdp, sessionId) {
     } else if (evt.method === 'Log.entryAdded' && p.entry && p.entry.level === 'error') {
       push({ type: `log.${p.entry.source}`, text: p.entry.text, url: p.entry.url });
     } else if (evt.method === 'Network.loadingFailed' && !p.canceled) {
-      push({ type: 'network.failed', text: `${p.errorText} (${p.type || 'resource'})`, url: p.requestId });
+      push({
+        type: 'network.failed',
+        text: `${p.errorText} (${p.type || 'resource'})`,
+        url: reqUrls.get(p.requestId) || p.requestId,
+      });
     } else if (evt.method === 'Network.responseReceived' && p.response && p.response.status >= 400) {
       push({ type: 'network.http', text: `HTTP ${p.response.status} ${p.response.statusText}`, url: p.response.url });
     }
@@ -724,12 +861,22 @@ async function resolveClip(args, cdp, sessionId) {
     };
   }
   if (args.selector) {
-    const rect = await evaluate(cdp, sessionId, `(() => {
-      const el = document.querySelector(${JSON.stringify(args.selector)});
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { x: r.left + window.scrollX, y: r.top + window.scrollY, width: r.width, height: r.height };
+    const lookup = await evaluate(cdp, sessionId, `(() => {
+      try {
+        const el = document.querySelector(${JSON.stringify(args.selector)});
+        if (!el) return { ok: true, rect: null };
+        const r = el.getBoundingClientRect();
+        return { ok: true, rect: { x: r.left + window.scrollX, y: r.top + window.scrollY, width: r.width, height: r.height } };
+      } catch (e) {
+        return { ok: false, error: e && e.message ? e.message : String(e) };
+      }
     })()`);
+    if (!lookup || !lookup.ok) {
+      const err = new Error(`invalid CSS selector for --selector: ${args.selector} (${lookup ? lookup.error : 'unknown error'})`);
+      err.exitCode = EXIT.USAGE;
+      throw err;
+    }
+    const rect = lookup.rect;
     if (!rect) {
       const err = new Error(`selector matched no element: ${args.selector}`);
       err.exitCode = EXIT.SELECTOR_NOT_FOUND;
@@ -779,15 +926,24 @@ async function capturePng(cdp, sessionId, clip) {
   return Buffer.from(data, 'base64');
 }
 
-async function runScreenshot(args, cdp, sessionId) {
+async function execScreenshot(args, cdp, sessionId, loadMs, defaultOutPath) {
   const { clip, what } = await resolveClip(args, cdp, sessionId);
   const png = await capturePng(cdp, sessionId, clip);
-  const outPath = args.output || `snap-${Date.now()}.png`;
+  const outPath = args.output || defaultOutPath || `snap-${Date.now()}.png`;
   fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
   fs.writeFileSync(outPath, png);
   const dim = pngDimensions(png);
-  process.stdout.write(`[snap] saved ${outPath} (${dim.width}x${dim.height} px, ${what}, ${Math.round(png.length / 1024)} KB)\n`);
-  return EXIT.OK;
+  return {
+    exitCode: EXIT.OK,
+    data: {
+      path: outPath,
+      width: dim.width,
+      height: dim.height,
+      bytes: png.length,
+      target: what,
+      loadMs,
+    },
+  };
 }
 
 function checkKey(args, url) {
@@ -807,7 +963,7 @@ function checkKey(args, url) {
   return crypto.createHash('sha1').update(signature).digest('hex').slice(0, 12);
 }
 
-async function runCheck(args, page) {
+async function execCheck(args, page) {
   const dir = path.resolve(args.baselineDir);
   const key = checkKey(args, page.url);
   const baseline = path.join(dir, `${key}.png`);
@@ -821,55 +977,60 @@ async function runCheck(args, page) {
   if (!existed || args.updateBaseline) {
     fs.writeFileSync(baseline, png);
     const status = existed ? 'baseline-updated' : 'baseline-created';
-    process.stdout.write(JSON.stringify({
-      status, key, baseline, width: dim.width, height: dim.height, maxRatio: args.maxRatio,
-    }, null, 2) + '\n');
     log(`baseline ${existed ? 'updated' : 'created'}: ${baseline}`);
-    return EXIT.OK;
+    return {
+      exitCode: EXIT.OK,
+      data: { status, key, baseline, width: dim.width, height: dim.height, maxRatio: args.maxRatio },
+    };
   }
   const aUrl = `data:image/png;base64,${fs.readFileSync(baseline).toString('base64')}`;
   const bUrl = `data:image/png;base64,${png.toString('base64')}`;
   const res = await evaluate(page.session.cdp, page.sessionId, diffScript(aUrl, bUrl, {
-    threshold: args.threshold, align: 'strict', regionGap: args.regionGap,
+    threshold: args.threshold, align: args.align, regionGap: args.regionGap,
   }), { awaitPromise: true, timeoutMs: 120000 });
   fs.writeFileSync(currentPath, png);
   if (!res || res.sizeMismatch) {
-    process.stdout.write(JSON.stringify({
-      status: 'changed',
-      key,
-      baseline,
-      current: currentPath,
-      diffImage: null,
-      sizeMismatch: true,
-      baselineSize: res ? res.a : null,
-      currentSize: res ? res.b : [dim.width, dim.height],
-      maxRatio: args.maxRatio,
-    }, null, 2) + '\n');
     log('baseline size differs from the current capture');
-    return EXIT.VISUAL_CHANGED;
+    return {
+      exitCode: EXIT.VISUAL_CHANGED,
+      data: {
+        status: 'changed',
+        key,
+        baseline,
+        current: currentPath,
+        diffImage: null,
+        sizeMismatch: true,
+        baselineSize: res ? res.a : null,
+        currentSize: res ? res.b : [dim.width, dim.height],
+        maxRatio: args.maxRatio,
+      },
+    };
   }
   const diffPng = Buffer.from(res.diffPng.replace(/^data:image\/png;base64,/, ''), 'base64');
   fs.writeFileSync(diffPath, diffPng);
   const ratio = Number(res.ratio.toFixed(6));
   const changed = res.ratio > args.maxRatio;
-  process.stdout.write(JSON.stringify({
-    status: changed ? 'changed' : 'pass',
-    key,
-    baseline,
-    current: currentPath,
-    diffImage: diffPath,
-    width: res.width,
-    height: res.height,
-    diffPixels: res.diffPixels,
-    ratio,
-    maxRatio: args.maxRatio,
-    regionCount: res.regionCount,
-    regions: res.regions,
-  }, null, 2) + '\n');
-  return changed ? EXIT.VISUAL_CHANGED : EXIT.OK;
+  return {
+    exitCode: changed ? EXIT.VISUAL_CHANGED : EXIT.OK,
+    data: {
+      status: changed ? 'changed' : 'pass',
+      key,
+      baseline,
+      current: currentPath,
+      diffImage: diffPath,
+      width: res.width,
+      height: res.height,
+      diffPixels: res.diffPixels,
+      ratio,
+      maxRatio: args.maxRatio,
+      regionCount: res.regionCount,
+      regions: res.regions,
+      aligned: res.aligned,
+    },
+  };
 }
 
-async function runAudit(args, session, sessionId, loadMs) {
+async function execAudit(args, session, sessionId, loadMs) {
   const report = await evaluate(session.cdp, sessionId, auditScript(args.a11y), { timeoutMs: 60000 });
   report.loadMs = loadMs;
   report.consoleErrors = collectConsoleErrors(session.cdp, sessionId);
@@ -880,29 +1041,320 @@ async function runAudit(args, session, sessionId, loadMs) {
   const gated = Array.isArray(args.failKinds);
   const gateFailed = gated ? failed.filter((k) => args.failKinds.includes(k)) : [];
   report.verdict = { status: failed.length ? 'fail' : 'pass', failed, gated, gateFailed };
-  const json = JSON.stringify(report, null, 2);
   if (args.output) {
+    const json = JSON.stringify(report, null, 2);
     fs.mkdirSync(path.dirname(path.resolve(args.output)), { recursive: true });
     fs.writeFileSync(args.output, json + '\n');
     log(`audit report saved to ${args.output}`);
   }
-  process.stdout.write(json + '\n');
   if (gated && gateFailed.length) {
     log(`audit gate hit: ${gateFailed.join(', ')}`);
-    return EXIT.AUDIT_DEFECTS;
+    return { exitCode: EXIT.AUDIT_DEFECTS, data: report };
   }
-  return EXIT.OK;
+  return { exitCode: EXIT.OK, data: report };
 }
 
 async function runPage(args, rawInput) {
-  const page = await preparePage(args, rawInput);
+  resolveInput(rawInput);
+  const session = await launchChrome();
+  let page = null;
   try {
-    if (args.check) return await runCheck(args, page);
-    if (args.audit) return await runAudit(args, page.session, page.sessionId, page.loadMs);
-    return await runScreenshot(args, page.session.cdp, page.sessionId);
+    page = await preparePageOnSession(session, args, rawInput);
+    if (args.check) {
+      const { exitCode, data } = await execCheck(args, page);
+      process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      return exitCode;
+    }
+    if (args.audit) {
+      const { exitCode, data } = await execAudit(args, page.session, page.sessionId, page.loadMs);
+      process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      return exitCode;
+    }
+    const { exitCode, data } = await execScreenshot(args, page.session.cdp, page.sessionId, page.loadMs);
+    if (args.json) {
+      process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+    } else {
+      process.stdout.write(`[snap] saved ${data.path} (${data.width}x${data.height} px, ${data.target}, ${Math.round(data.bytes / 1024)} KB)\n`);
+    }
+    return exitCode;
   } finally {
-    await shutdown(page.session);
+    if (page) await closePage(session.cdp, page.targetId, page.sessionId);
+    await shutdown(session);
   }
+}
+
+const JOB_KEY_ALIASES = {
+  url: 'input',
+  file: 'input',
+  out: 'output',
+  o: 'output',
+  padding: 'pad',
+  'color-scheme': 'colorScheme',
+  'wait-for': 'waitFor',
+  'wait-timeout': 'waitTimeout',
+  'fail-on': 'failOn',
+  'region-gap': 'regionGap',
+  'baseline-dir': 'baselineDir',
+  'update-baseline': 'updateBaseline',
+  'max-ratio': 'maxRatio',
+};
+
+const CLI_INHERITABLE_KEYS = [
+  'vw', 'vh', 'scale', 'wait', 'waitFor', 'waitTimeout', 'threshold', 'pad',
+  'colorScheme', 'media', 'ignore', 'failOn', 'a11y', 'align', 'regionGap',
+  'maxRatio', 'baselineDir', 'full', 'audit', 'check', 'updateBaseline',
+  'selector', 'clip',
+];
+
+function normalizeJobLayer(raw, label) {
+  if (raw == null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    const err = new Error(`${label} must be a JSON object`);
+    err.exitCode = EXIT.USAGE;
+    throw err;
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (v === undefined) continue;
+    const key = JOB_KEY_ALIASES[k] || k;
+    out[key] = v;
+  }
+  if (out.dark === true && out.colorScheme === undefined) out.colorScheme = 'dark';
+  delete out.dark;
+  if (out.strict === true && out.failOn === undefined) out.failOn = 'all';
+  delete out.strict;
+  if (out.mode !== undefined) {
+    if (!['screenshot', 'audit', 'check'].includes(out.mode)) {
+      const err = new Error(`${label}: invalid mode "${out.mode}" (expected screenshot | audit | check)`);
+      err.exitCode = EXIT.USAGE;
+      throw err;
+    }
+    out.audit = out.mode === 'audit';
+    out.check = out.mode === 'check';
+  }
+  return out;
+}
+
+function buildBatchJob(rawJob, defaultsLayer, cliLayer, index, baseDir, batchStamp) {
+  const label = `batch job #${index + 1}`;
+  const jobLayer = normalizeJobLayer(rawJob, label);
+  const merged = {
+    ...DEFAULT_OPTS,
+    ignore: [],
+    ...defaultsLayer,
+    ...cliLayer,
+    ...jobLayer,
+  };
+  if (jobLayer.mode) {
+    merged.audit = jobLayer.mode === 'audit';
+    merged.check = jobLayer.mode === 'check';
+  } else if (jobLayer.audit === true) {
+    merged.check = false;
+  } else if (jobLayer.check === true) {
+    merged.audit = false;
+  }
+  const mode = merged.check ? 'check' : (merged.audit ? 'audit' : 'screenshot');
+  if (!merged.input || typeof merged.input !== 'string') {
+    const err = new Error(`${label}: missing string field "input"`);
+    err.exitCode = EXIT.USAGE;
+    throw err;
+  }
+  for (const [name, [min, max]] of Object.entries(NUM_BOUNDS)) {
+    const n = Number(merged[name]);
+    if (!Number.isFinite(n) || n < min || n > max) {
+      const err = new Error(`${label}: invalid numeric value for "${name}": ${merged[name]}`);
+      err.exitCode = EXIT.USAGE;
+      throw err;
+    }
+    merged[name] = n;
+  }
+  for (const [name, allowed] of Object.entries(ENUM_ALLOWED)) {
+    if (!allowed.includes(merged[name])) {
+      const err = new Error(`${label}: invalid value for "${name}": ${merged[name]} (expected ${allowed.join(' | ')})`);
+      err.exitCode = EXIT.USAGE;
+      throw err;
+    }
+  }
+  if (typeof merged.ignore === 'string') {
+    merged.ignore = [merged.ignore];
+  } else if (Array.isArray(merged.ignore)) {
+    merged.ignore = merged.ignore.map((s) => String(s));
+  } else {
+    const err = new Error(`${label}: "ignore" must be a string or string array`);
+    err.exitCode = EXIT.USAGE;
+    throw err;
+  }
+  try {
+    merged.failKinds = parseFailKinds(merged.failOn);
+  } catch (e) {
+    const err = new Error(`${label}: ${e.message}`);
+    err.exitCode = EXIT.USAGE;
+    throw err;
+  }
+  const sameAsCwd = path.resolve(baseDir) === path.resolve(process.cwd());
+  const resolveOut = (p) => (sameAsCwd ? p : path.resolve(baseDir, p));
+  if (merged.output) {
+    merged.output = resolveOut(String(merged.output));
+  }
+  merged.baselineDir = path.resolve(baseDir, String(merged.baselineDir));
+  const defaultOutPath = resolveOut(`snap-${batchStamp}-${String(index + 1).padStart(2, '0')}.png`);
+  return {
+    index,
+    id: merged.id ? String(merged.id) : null,
+    mode,
+    input: merged.input,
+    defaultOutPath,
+    args: merged,
+  };
+}
+
+async function runBatch(args) {
+  if (args.diff || args._.length > 0) {
+    usage(process.stderr);
+    return EXIT.USAGE;
+  }
+  const batchFile = path.resolve(args.batch);
+  if (!fs.existsSync(batchFile)) {
+    const err = new Error(`batch config not found: ${args.batch}`);
+    err.exitCode = EXIT.USAGE;
+    throw err;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(batchFile, 'utf8'));
+  } catch (e) {
+    const err = new Error(`invalid batch JSON (${args.batch}): ${e.message}`);
+    err.exitCode = EXIT.USAGE;
+    throw err;
+  }
+  let rawJobs;
+  let defaultsLayer = {};
+  let baseDir = process.cwd();
+  let failFast = Boolean(args.failFast);
+  if (Array.isArray(parsed)) {
+    rawJobs = parsed;
+  } else if (parsed && typeof parsed === 'object') {
+    rawJobs = parsed.jobs;
+    defaultsLayer = normalizeJobLayer(parsed.defaults, 'batch defaults');
+    if (parsed.baseDir) {
+      baseDir = path.resolve(path.dirname(batchFile), String(parsed.baseDir));
+    }
+    if (parsed.failFast === true) failFast = true;
+  } else {
+    const err = new Error('batch config must be a JSON array or an object with a "jobs" array');
+    err.exitCode = EXIT.USAGE;
+    throw err;
+  }
+  if (!Array.isArray(rawJobs) || rawJobs.length === 0) {
+    const err = new Error('batch config requires a non-empty "jobs" array');
+    err.exitCode = EXIT.USAGE;
+    throw err;
+  }
+  const cliLayer = {};
+  for (const key of CLI_INHERITABLE_KEYS) {
+    if (args._explicit && args._explicit.has(key)) {
+      cliLayer[key] = Array.isArray(args[key]) ? [...args[key]] : args[key];
+    }
+  }
+  const batchStamp = Date.now();
+  const jobs = rawJobs.map((j, i) => buildBatchJob(j, defaultsLayer, cliLayer, i, baseDir, batchStamp));
+
+  const t0 = Date.now();
+  const session = await launchChrome();
+  const results = [];
+  let passed = 0;
+  let failed = 0;
+  let firstFailureCode = EXIT.OK;
+
+  try {
+    for (const job of jobs) {
+      const tag = job.id ? `${job.index + 1}/${jobs.length} (${job.id})` : `${job.index + 1}/${jobs.length}`;
+      log(`batch [${tag}] ${job.mode}: ${job.input}`);
+      let page = null;
+      let entry;
+      try {
+        page = await preparePageOnSession(session, job.args, job.input, baseDir);
+        if (job.mode === 'check') {
+          const { exitCode, data } = await execCheck(job.args, page);
+          entry = {
+            index: job.index,
+            ...(job.id ? { id: job.id } : {}),
+            mode: job.mode,
+            input: job.input,
+            ok: exitCode === EXIT.OK,
+            exitCode,
+            ...data,
+          };
+        } else if (job.mode === 'audit') {
+          const { exitCode, data } = await execAudit(job.args, page.session, page.sessionId, page.loadMs);
+          entry = {
+            index: job.index,
+            ...(job.id ? { id: job.id } : {}),
+            mode: job.mode,
+            input: job.input,
+            ok: exitCode === EXIT.OK,
+            exitCode,
+            report: data,
+          };
+        } else {
+          const { exitCode, data } = await execScreenshot(job.args, page.session.cdp, page.sessionId, page.loadMs, job.defaultOutPath);
+          entry = {
+            index: job.index,
+            ...(job.id ? { id: job.id } : {}),
+            mode: job.mode,
+            input: job.input,
+            ok: exitCode === EXIT.OK,
+            exitCode,
+            ...data,
+          };
+        }
+      } catch (err) {
+        const exitCode = err.exitCode || EXIT.RUNTIME;
+        log(`batch [${tag}] failed (exit ${exitCode}): ${err.message}`);
+        entry = {
+          index: job.index,
+          ...(job.id ? { id: job.id } : {}),
+          mode: job.mode,
+          input: job.input,
+          ok: false,
+          exitCode,
+          error: err.message,
+        };
+      } finally {
+        if (page) await closePage(session.cdp, page.targetId, page.sessionId);
+      }
+      results.push(entry);
+      if (entry.ok) {
+        passed++;
+      } else {
+        failed++;
+        if (firstFailureCode === EXIT.OK) firstFailureCode = entry.exitCode;
+        if (failFast) {
+          log('batch stopped early due to --fail-fast');
+          break;
+        }
+      }
+    }
+  } finally {
+    await shutdown(session);
+  }
+
+  const summary = {
+    total: jobs.length,
+    completed: results.length,
+    passed,
+    failed,
+    durationMs: Date.now() - t0,
+    results,
+  };
+  const json = JSON.stringify(summary, null, 2);
+  if (args.output) {
+    fs.mkdirSync(path.dirname(path.resolve(args.output)), { recursive: true });
+    fs.writeFileSync(args.output, json + '\n');
+    log(`batch summary saved to ${args.output}`);
+  }
+  process.stdout.write(json + '\n');
+  return firstFailureCode;
 }
 
 function diffScript(aDataUrl, bDataUrl, opts) {
@@ -1063,7 +1515,7 @@ async function runDiff(args) {
   const dataUrls = [pa, pb].map((p) => `data:image/png;base64,${fs.readFileSync(p).toString('base64')}`);
   const session = await launchChrome();
   try {
-    const sessionId = await openPage(session.cdp);
+    const { sessionId } = await openPage(session.cdp);
     const res = await evaluate(session.cdp, sessionId, diffScript(dataUrls[0], dataUrls[1], {
       threshold: args.threshold, align: args.align, regionGap: args.regionGap,
     }), {
@@ -1114,7 +1566,12 @@ async function main() {
     usage();
     return EXIT.OK;
   }
+  if (args.version) {
+    process.stdout.write(`snap ${VERSION}\n`);
+    return EXIT.OK;
+  }
   try {
+    if (args.batch) return await runBatch(args);
     if (args.diff) return await runDiff(args);
     if (args._.length !== 1) {
       usage(process.stderr);
