@@ -5,12 +5,12 @@
 ## 真相源
 
 ```
-<snap 工具主项目>/code/snap.mjs     ← 主项目，所有修改在这里做（同机参照 snap 技能）
+<skills hub>/snap/scripts/snap.mjs     ← 唯一真相源，所有修改在 snap 技能内完成
 ```
 
 ## 同步
 
-主项目更新后，把新版覆盖到本目录的 `snap.mjs`，并在主项目跑 `node tests/run-tests.mjs` 回归。
+`snap` 技能更新后，把 `snap/scripts/snap.mjs` 覆盖到本目录的 `snap.mjs`，并运行 `node snap/tests/run-tests.mjs` 回归。
 
 ## 什么时候用它
 

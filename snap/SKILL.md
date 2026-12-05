@@ -7,9 +7,9 @@ description: 用本机 snap CLI 截图/体检/像素对比/批量验收页面渲
 
 ## 工具位置与要求
 
-- **自包含入口**：本技能内置 `scripts/snap.mjs`（v1.3.0）及跨平台包装入口 `scripts/run.mjs`、`scripts/snap.cmd`，无任何 npm 依赖（Node 22+ 内置 WebSocket 直连 Chrome/Edge CDP）；若系统 PATH 已注册全局 `snap` 命令（如 `~/.local/bin/snap.cmd`），直接敲 `snap` 即可，否则执行 `node <skill>/scripts/run.mjs ...`（可用 `SNAP_SCRIPT` 环境变量覆盖脚本路径）
+- **单一真相源与自包含入口**：本技能目录即 `snap` 的唯一真相源，内置 `scripts/snap.mjs`（v1.3.0）及跨平台包装入口 `scripts/run.mjs`、`scripts/snap.cmd`，无任何 npm 依赖（Node 22+ 内置 WebSocket 直连 Chrome/Edge CDP）；全局 `snap` 命令（`~/.local/bin/snap.cmd`）亦指向此文件，或直接执行 `node <skill>/scripts/run.mjs ...`（可用 `SNAP_SCRIPT` 环境变量覆盖脚本路径）
 - **运行要求**：PATH 中有 Node.js 22+ 与本机 Google Chrome 或 Microsoft Edge（Windows 无 Chrome 时自动回退 Edge；非默认路径可通过 `CHROME` 环境变量指定可执行文件）
-- **版本核对**：`snap --version`（或 `-v`）查看当前版本号；工具主仓改动后需运行 `tests/run-tests.mjs` 回归测试并同步 `scripts/snap.mjs`
+- **版本与回归测试**：`snap --version`（或 `-v`）查看当前版本号；改动 `scripts/snap.mjs` 后运行 `node <skill>/tests/run-tests.mjs`（46 项集成用例），并同步 `paper-figures/scripts/snap/snap.mjs` 随附副本
 
 ## 何时用 / 何时不用
 
