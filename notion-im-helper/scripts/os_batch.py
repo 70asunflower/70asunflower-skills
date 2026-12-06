@@ -172,6 +172,61 @@ def revert_log():
     print("OK|已归档 %d/%d 条，日志改名为 %s.reverted" % (done, len(rows), os.path.basename(WRITE_LOG)))
 
 
+def build_periodic(rev, week_ids):
+    """Periodic Review 的属性；Avg_* 是 rollup，由关联的周报自动算。"""
+    props = {
+        "Title": build_title(rev["title"]),
+        "ReviewType": build_select(rev.get("review_type", "Monthly")),
+        "DateRange": {"date": {"start": rev["start"], "end": rev["end"]}},
+        "Status": build_select(rev.get("status", "Completed")),
+    }
+    if week_ids:
+        props["WeeklyReviews"] = build_relation(week_ids)
+    mine = {
+        "top_buckets": "TopBuckets", "weak_buckets": "WeakBuckets",
+        "key_insights": "KeyInsights", "next_period_focus": "NextPeriodFocus",
+        "agent_analysis": "AgentAnalysis", "adventure_review": "AdventureReview",
+    }
+    for src, dest in mine.items():
+        if rev.get(src):
+            props[dest] = build_rich_text(rev[src])
+    return props
+
+
+def build_idea(item):
+    props = {
+        "Idea": build_title(item["title"]),
+        "IdeaStatus": build_select(item.get("status", "Collected")),
+    }
+    bucket = item.get("bucket")
+    if bucket:
+        bid, _ = resolve_bucket(bucket)
+        if bid:
+            props["Bucket"] = build_relation([bid])
+        else:
+            raise ValueError("灵感桶名无法识别: %s" % bucket)
+    if item.get("source"):
+        props["Source"] = build_select(item["source"])
+    if item.get("urgency"):
+        props["Urgency"] = build_select(item["urgency"])
+    return props
+
+
+def existing_periodic(database_id):
+    rows = query_database(database_id)
+    return {_title_text(r["properties"], "Title").strip(): r["id"] for r in rows}
+
+
+def existing_ideas(database_id):
+    rows = query_database(database_id)
+    return {_title_text(r["properties"], "Idea").strip(): r["id"] for r in rows}
+
+
+def week_id_map(database_id):
+    rows = query_database(database_id)
+    return {_title_text(r["properties"], "WeekID").strip(): r["id"] for r in rows}
+
+
 def main():
     if "--revert" in sys.argv:
         revert_log()
@@ -238,15 +293,70 @@ def main():
             created_weekly += 1
             _log_write("weekly_review", page_id, wid)
 
+    # ---- Periodic Review（月 / 季 / 年）----
+    created_periodic, updated_periodic, skipped_periodic = 0, [], []
+    periodic_rows = data.get("periodic_review") or []
+    if periodic_rows:
+        periodic_db = config["databases"]["periodic_review"]
+        existing_p = existing_periodic(periodic_db)
+        wmap = week_id_map(weekly_db)
+        for rev in periodic_rows:
+            missing = [w for w in (rev.get("week_ids") or []) if w not in wmap]
+            if missing:
+                print("WARN| %s 缺失周报，已跳过关联: %s" % (rev["title"], ", ".join(missing)))
+            week_ids = [wmap[w] for w in (rev.get("week_ids") or []) if w in wmap]
+            props = build_periodic(rev, week_ids)
+            title = rev["title"].strip()
+            if title in existing_p:
+                if dry:
+                    print("  [dry] periodic UPDATE %s" % title)
+                elif update_page(existing_p[title], props):
+                    updated_periodic.append(title)
+                continue
+            if dry:
+                print("  [dry] periodic CREATE %s (%s~%s, 关联 %d 周)"
+                      % (title, rev["start"], rev["end"], len(week_ids)))
+                created_periodic += 1
+                continue
+            page_id = create_page(periodic_db, props)
+            if page_id:
+                created_periodic += 1
+                _log_write("periodic_review", page_id, title)
+
+    # ---- Idea Inbox（灵感回填）----
+    created_ideas, skipped_ideas = 0, []
+    idea_rows = data.get("ideas") or []
+    if idea_rows:
+        ideas_db = config["databases"]["ideas"]
+        existing_i = existing_ideas(ideas_db)
+        for item in idea_rows:
+            title = item["title"].strip()
+            if title in existing_i:
+                skipped_ideas.append(title)
+                continue
+            props = build_idea(item)
+            if dry:
+                created_ideas += 1
+                continue
+            page_id = create_page(ideas_db, props)
+            if page_id:
+                created_ideas += 1
+                existing_i[title] = page_id
+                _log_write("ideas", page_id, title)
+
     if dry:
-        print("OK|[dry-run] 将写入 Daily Log %d 条，Weekly Review %d 条；"
-              "跳过重复 %d 条" % (created_daily, created_weekly, len(skipped_daily)))
+        print("OK|[dry-run] 将写入 Daily Log %d 条，Weekly Review %d 条，"
+              "Periodic Review %d 条，Idea %d 条；跳过重复 %d+%d 条"
+              % (created_daily, created_weekly, created_periodic, created_ideas,
+                 len(skipped_daily), len(skipped_ideas)))
         for s in skipped_daily:
             print("   skip: %s" % s)
         return
 
-    print("OK|Daily Log 新增 %d 条，跳过重复 %d 条；Weekly Review 新增 %d 条、更新 %d 条"
-          % (created_daily, len(skipped_daily), created_weekly, len(updated_weekly)))
+    print("OK|Daily Log 新增 %d 条、跳过 %d；Weekly Review 新增 %d、更新 %d；"
+          "Periodic Review 新增 %d、更新 %d；Idea 新增 %d、跳过 %d"
+          % (created_daily, len(skipped_daily), created_weekly, len(updated_weekly),
+             created_periodic, len(updated_periodic), created_ideas, len(skipped_ideas)))
     _save_state(written_dates)
 
 

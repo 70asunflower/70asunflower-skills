@@ -85,6 +85,7 @@ AI 只负责判断与写作，**不直接调 Notion 写**；字段拼装、查�
 - `TopBuckets` / `WeakBuckets`：按平均分排序，各取 2–3 个，附平均分。
 - `KeyInsights`：≤ 3 条，只写跨周反复出现的模式（单周偶发不进）。
 - `NextPeriodFocus`：下期一个重点 + 一个放弃项。
+- 落库同样走 `os_batch.py`，`week_ids` 写 ISO 周号，脚本负责把周报页 ID 塞进 relation。
 
 ## 8. 幂等（防重复）
 
@@ -121,8 +122,21 @@ AI 只负责判断与写作，**不直接调 Notion 写**；字段拼装、查�
      "next_week_top3": "1) …\n2) …\n3) …",
      "overall_satisfaction": "OK", "exp_success": "Partial",
      "agent_summary": "…", "agent_suggestions": "…"}
+  ],
+  "periodic_review": [
+    {"title": "2026-11 月度复盘", "review_type": "Monthly",
+     "start": "2026-11-01", "end": "2026-11-30",
+     "week_ids": ["2026-W45", "2026-W46", "2026-W47", "2026-W48"],
+     "top_buckets": "…", "weak_buckets": "…", "key_insights": "…",
+     "next_period_focus": "…", "agent_analysis": "…"}
+  ],
+  "ideas": [
+    {"title": "做一个通用 IM → Notion 同步工具",
+     "source": "Spontaneous", "urgency": "Later", "bucket": "学习"}
   ]
 }
 ```
 
 字段名固定：`bucket` 用中文桶名（脚本转英文 relation）；`scores/exp/reflect` 的键用英文短名（`Earning/Learning/Body/Family/Social/Spiritual/Service/Play/Adventure`）。
+`periodic_review` 的 `Avg_*` 是 rollup，**不要手填**；`week_ids` 里缺失的周会打 WARN 并跳过关联。
+`ideas` 可选 `source`（Book/Podcast/Conversation/Spontaneous/Internet/AI）与 `urgency`（Now/ThisWeek/Later）。

@@ -152,6 +152,25 @@ def main():
           _raises(lambda: os_batch.build_daily(
               {"date": "2026-01-01", "content": "x", "bucket": "不存在的桶"}, 1)))
 
+    per = os_batch.build_periodic(
+        {"title": "2026-11 月度复盘", "review_type": "Monthly",
+         "start": "2026-11-01", "end": "2026-11-30",
+         "top_buckets": "赚钱 2.25", "key_insights": "睡眠是上游变量"},
+        ["fake-week-page-id"])
+    check("os_batch 月报字段与关联",
+          per["ReviewType"]["select"]["name"] == "Monthly"
+          and len(per["WeeklyReviews"]["relation"]) == 1
+          and per["KeyInsights"]["rich_text"][0]["text"]["content"] == "睡眠是上游变量"
+          and "Avg_Earning" not in per)  # rollup 不手写
+
+    idea = os_batch.build_idea({"title": "做个自动分类工具", "source": "Spontaneous",
+                                "urgency": "Now", "bucket": "学习"})
+    check("os_batch 灵感字段映射",
+          idea["IdeaStatus"]["select"]["name"] == "Collected"
+          and idea["Urgency"]["select"]["name"] == "Now"
+          and idea["Source"]["select"]["name"] == "Spontaneous"
+          and len(idea["Bucket"]["relation"]) == 1)
+
     failed = [r for r in RESULTS if not r[1]]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} 通过 | 备份根 {backup.root_dir()}")
     return 1 if failed else 0
