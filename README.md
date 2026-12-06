@@ -3,7 +3,7 @@
 > 把做过的事、踩过的坑、验证过的流程，写成 agent 能直接调用的技能。
 > 一份内容，十个 agent 共用——不复制，不漂移。
 
-![skills](https://img.shields.io/badge/skills-33-7cc4ff?style=flat-square)
+![skills](https://img.shields.io/badge/skills-34-7cc4ff?style=flat-square)
 ![agents](https://img.shields.io/badge/agents-10-8b7cff?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-3f9d6b?style=flat-square)
 ![last commit](https://img.shields.io/github/last-commit/70asunflower/70asunflower-skills?style=flat-square&color=ffb454&label=last%20commit)
@@ -87,7 +87,7 @@ skills/
 
 之后 `status` / `link` / `doctor` 都会同时看这两个根，junction 分别指向各自所在的根，agent 侧完全无感——它看到的仍是一层平铺的技能目录。`gitignore` 命令只管 `hub`，`vendor` 根本不进仓库，也就不需要排除名单了。
 
-## 全部 33 个技能
+## 全部 34 个技能
 
 按用途分组。标 `personal` 的绑了个人路径 / 账号 / 登录态，别人装了要改配置；
 其余可以直接拿去用（个别技能含本机解释器路径，按需改一行）。
@@ -142,6 +142,7 @@ skills/
 | [project-review](./project-review/) | 项目六维审查评分 + 审计报告，与 project-init 互补 |
 | [notebook-patching](./notebook-patching/) | Jupyter Notebook (.ipynb) 与 IDE 打开状态下的受限文件快速安全修改工作流，规避内联转义与 Auto-Save 内存覆盖冲突 |
 | [3d-printing-cad-design](./3d-printing-cad-design/) | 3D 打印机械 CAD 全流程：build123d / CadQuery 参数化建模、水密性网格校验、STEP→GLB 离线预览、制造交付打包 |
+| [m5stack-dev-assistant](./m5stack-dev-assistant/) | M5Stack（默认 M5StickS3）开发全流程五合一：环境初始化 / 编译 / 烧录 / 串口监视 / 恢复默认程序，按意图路由到子流程；环境扫描、FQBN、下载模式与失败即停纪律各留一份；整理自市场插件同名五技能 |
 | [feishu-bot-config](./feishu-bot-config/) | 飞书机器人配置管理工具，自动化添加、管理和排查飞书机器人集成 |
 
 ### 个人工作流 — 绑了个人路径 / 账号 / 登录态，别人装了要改
