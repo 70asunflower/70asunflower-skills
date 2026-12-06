@@ -46,6 +46,14 @@ def make_png():
 
 def check(name, cond, detail=""):
     RESULTS.append((name, bool(cond), detail))
+
+
+def _raises(fn):
+    try:
+        fn()
+        return False
+    except Exception:
+        return True
     print(("PASS  " if cond else "FAIL  ") + name + (f"  [{detail}]" if detail and not cond else ""))
 
 
@@ -119,6 +127,30 @@ def main():
     sections = read_md().split("\n## ")[1:]
     check("失败图片条目标 ⚠️", any("⚠️ 未同步" in s.split("\n", 1)[0] and "传不上去" in s
                                  for s in sections))
+
+    # ---- os_batch: field mapping is pure, so it can be checked offline ----
+    import os_batch
+
+    rev = {"week_id": "2026-W49", "start": "2026-11-30", "end": "2026-12-06",
+           "scores": {"Earning": 3, "Body": 2},
+           "exp": {"Earning": "出差开会"}, "reflect": {"Earning": "完整走完流程"},
+           "biggest_win": "被外部团队接触", "next_week_top3": "1) 列作品清单",
+           "overall_satisfaction": "OK", "exp_success": "Worked",
+           "agent_summary": "近一个月最好的一周"}
+    props = os_batch.build_weekly(rev)
+    check("os_batch 周报字段映射完整",
+          props["Score_Earning"]["number"] == 3
+          and props["Exp_Earning"]["rich_text"][0]["text"]["content"] == "出差开会"
+          and props["Reflect_Earning"]["rich_text"][0]["text"]["content"] == "完整走完流程"
+          and props["DateRange"]["date"]["end"] == "2026-12-06"
+          and props["Status"]["select"]["name"] == "Completed")
+
+    check("os_batch 未知桶 key 报错",
+          _raises(lambda: os_batch.build_weekly({"week_id": "x", "start": "a", "end": "b",
+                                                "scores": {"Unknown": 3}})))
+    check("os_batch 未知桶名报错",
+          _raises(lambda: os_batch.build_daily(
+              {"date": "2026-01-01", "content": "x", "bucket": "不存在的桶"}, 1)))
 
     failed = [r for r in RESULTS if not r[1]]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} 通过 | 备份根 {backup.root_dir()}")

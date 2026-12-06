@@ -10,6 +10,7 @@
 - Smart Inference
 - Multi-Event Split & Case Rules
 - AI Execution Flow
+- Diary → OS Update（见 `lifeos-update.md`）
 
 ---
 
@@ -29,6 +30,7 @@
 | `os 灵感列表` | 灵感列表 | Idea Inbox | 查看未处理灵感 |
 | `os 周报` / `os wr` | 周回顾 | Weekly Review | Agent 生成周报 |
 | `os 月报` / `os mr` | 月复盘 | Periodic Review | Agent 生成月报 |
+| 「更新 OS」/「整理日记到 OS」 | 日记回填 | Daily Log + Weekly Review | 读 `lifeos-update.md`，落库用 `os_batch.py` |
 
 ---
 

@@ -73,3 +73,4 @@ python scripts/summary.py {monthly|quote}
 - **本地备份自动做，别重复写**：Page Sync 每条成功写入的内容镜像到 `P:/my_project/notion-backup/`（`NOTION_BACKUP_DIR` 可覆盖）——`内容备份.md` 只增不减、`images/` 存原件且文件名=上传时间、`failed/` 存未同步原文（标 ⚠️）。`.pending_content.txt` 只在结果确定后删，>1h 残留归档；图片上传失败也留原件；空内容不建块；备份失败不阻断同步；`undo` 不回滚备份。OS 管道不备份。
 - **改脚本必跑自检**：动过 `record.py` / `notion_client.py` / `core/backup.py` 就跑 `python scripts/selftest.py`（16 例，离线、不写 Notion、不污染真备份）。
 - **OS Sync 细则**：消息以 `os ` 开头时读取 `references/lifeos.md` 执行。
+- **日记 → OS 更新**：用户说「更新 OS / 整理日记到 OS」时读 `references/lifeos-update.md`（提取规则 + 判桶表 + JSON 格式），AI 只产出 JSON，落库走 `python scripts/os_batch.py data.json`（先 `--dry-run`；`--revert` 按写入日志整批回滚）。
