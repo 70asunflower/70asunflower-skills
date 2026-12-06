@@ -2,7 +2,7 @@
 name: siyuan-kernel-ops
 description: "Safely search, read, create, edit, move, and batch-process a local SiYuan knowledge base via its Kernel HTTP API. Triggers: 思源 API, 思源笔记, 读笔记库, 批量改笔记, 思源端口, 思源内核, 上传附件到思源. Use whenever querying, organizing, or writing back to SiYuan (notebooks, docs, blocks, backlinks, attributes, SQL/full-text search, daily notes). Prefer block-level, idempotent edits; protect block IDs, references, and assets."
 metadata:
-  version: "3.5.0"
+  version: "3.5.1"
   target: "Agent runtimes + SiYuan"
 ---
 
@@ -69,6 +69,8 @@ Accept `siyuan://blocks/<id>` links and extract the ID.
 
 Zero results → search. One → use it. Several → disambiguate; never silently pick the first. Don't recursively walk the whole KB unless path lookup and search both fail.
 
+**Title resolution (3.8.10+):** doc titles may contain `/`, and 3.8.11+ titles can carry rich text. Resolve by ID; never split an hpath on `/` to recover a title or use title text as a unique key. Treat `getHPathByID` as display metadata, and verify any path built for `createDocWithMd` against the returned ID.
+
 SQL: one `SELECT`/`WITH … SELECT` only, always `LIMIT` (default 50, max 500), escape user text, never `INSERT`/`UPDATE`/`DELETE`/`DROP`/`ALTER`/`PRAGMA`/`ATTACH`, and fetch full content only for selected candidates. Return compact results: title/context, notebook, hpath, block type, updated time, ID.
 
 ## 3. Read
@@ -99,6 +101,8 @@ For a large doc, read the outline/children first, then only the relevant blocks.
 | Delete | only after explicit confirmation |
 
 Use `dataType: "markdown"` unless you need exact DOM. Let the kernel mint IDs for genuinely new blocks.
+
+**AV cells (3.8.12+):** primary-key cells may carry rich text or multiple blocks. Read them as rich text, not scalar strings; update attribute views through `/api/av/*`, never `updateBlock` an AV root (Q1).
 
 **Whole-document replacement is exceptional** — it can rebuild descendants, change block IDs, break refs and detach attributes. Only when the user explicitly asks for a full rewrite: export + timestamped backup outside `data/`, hash it, inspect refs/assets, re-export and abort if the hash moved, get explicit confirmation, write once, verify. Never use "insert all new, then delete all old" as a safety pattern.
 
@@ -169,7 +173,7 @@ Read `references/quirks.md` for exact root causes, API quirks, and recovery step
 
 1. **Dedup first** — search before creating; prefer append or a block reference over a duplicate doc. For child documents under an existing parent, `getChildBlocks(parent)` cannot see them (Q24) — resolve by hpath/SQL instead.
 2. **Create or update** — `createDocWithMd` for a new doc (its `data` is the doc id as a plain string, not a dict); `updateBlock` on the smallest block, or `appendBlock` for a new section.
-   - **Child-doc trap:** build the child path from `getHPathByID`'s human path + `/子文档标题`. Never pass the SQL `path` column (an internal `.sy` path) — it nests the doc under an ID-only branch.
+   - **Child-doc trap:** 3.8.10+ titles may contain `/`, so `getHPathByID` + `/子文档标题` can be ambiguous. Resolve the parent by ID, preflight the intended path with `getIDsByHPath`, and after `createDocWithMd` assert the returned ID's `getHPathByID`. Never pass the SQL `path` column (an internal `.sy` path) — it nests the doc under an ID-only branch.
    - **Anchor for a new section:** take the last block of the *preceding* section as `previousID`, so the `---` (`tb`) divider that already trails it becomes the boundary of your new section. Saves adding a separator and guarantees the new heading never lands after the divider — the common "section spliced into the next one" mistake.
 3. **Assets** — upload local images and rewrite links to `assets/<name>`; never leave `file://` or absolute paths.
 4. **Verify** — re-export and assert headings/links/content.
@@ -210,6 +214,6 @@ Writes: `Changed` (paths + IDs) / `Skipped` (already correct) / `Verified` (post
 | UI | `/api/ui/reloadUI` | then expect Q17 |
 | System | `/api/system/version` | not a valid liveness probe |
 
-**v3.8.9 (re-verified live):** every endpoint above is live. AI/MCP/OIDC are **config-layer only** — there is no `/api/ai/*`, `/api/mcp/*`, `/api/auth/*` or any embedding/vector endpoint (all 404): the kernel does no vectorization, its full-text search is a SQLite inverted index. RAG over a SiYuan KB means an external pipeline using export/query APIs as the corpus layer (community e.g. `siyuan-ai-companion`, `siyuan-mcp`); don't wait for kernel-side embeddings, and don't read the SQLite behind a running kernel for it. Never edit `conf.json` while the kernel runs.
+**v3.8.12 (re-verified live 2026-12-06):** every endpoint above is live. AI/MCP/OIDC are **config-layer only** — there is no `/api/ai/*`, `/api/mcp/*`, `/api/auth/*` or any embedding/vector endpoint (all 404): the kernel does no vectorization, its full-text search is a SQLite inverted index. The 3.8.12 WorkBuddy connector is a client-side integration, not a new kernel API surface. RAG over a SiYuan KB means an external pipeline using export/query APIs as the corpus layer (community e.g. `siyuan-ai-companion`, `siyuan-mcp`); don't wait for kernel-side embeddings, and don't read the SQLite behind a running kernel for it. Never edit `conf.json` while the kernel runs.
 
 **Inline formatting traps:** `~text~` is SiYuan's subscript syntax — paired `~` in a page range (`112~216`) silently subscripts everything between them; use `-` instead, and don't try to "fix" it back to `~` (it re-parses). The double space after `**bold**` is normal serialization, not garbage. Rapid block-by-block `updateBlock` bursts lose or cross-contaminate writes — prefer one whole-document write for a full rewrite, and `exportMdContent` to a local file before touching an article.
