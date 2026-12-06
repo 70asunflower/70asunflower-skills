@@ -1,6 +1,10 @@
 __pycache__/
 *.pyc
 .pending_batch.json
+.pending_content.txt
+.os_write_log.jsonl
+.os_write_log.jsonl.reverted
+.os_state.json
 # 个人页面/数据库 ID，不入公开仓（文件保留在本地磁盘）
 scripts/user/pages.json
 scripts/user/lifeos/config.json

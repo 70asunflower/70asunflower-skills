@@ -32,6 +32,28 @@ WRITE_LOG = os.environ.get(
     "NOTION_OS_LOG",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), ".os_write_log.jsonl"))
 
+# Remembers how far diaries have been folded into OS, so a daily run never re-scans.
+STATE_FILE = os.environ.get(
+    "NOTION_OS_STATE",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), ".os_state.json"))
+
+
+def _save_state(dates):
+    if not dates:
+        return
+    try:
+        prev = {}
+        if os.path.exists(STATE_FILE):
+            with open(STATE_FILE, "r", encoding="utf-8") as f:
+                prev = json.load(f)
+        last = max(list(dates) + [prev.get("last_processed") or ""])
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump({"last_processed": last,
+                       "total_daily_log": (prev.get("total_daily_log") or 0) + len(dates)},
+                      f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
 
 def _log_write(kind, page_id, label):
     try:
@@ -169,6 +191,7 @@ def main():
 
     created_daily, skipped_daily = 0, []
     created_weekly, updated_weekly = 0, []
+    written_dates = []
 
     # cache existing content per date to avoid one query per row
     date_cache = {}
@@ -191,6 +214,7 @@ def main():
         if page_id:
             created_daily += 1
             date_cache[date_str][content] = page_id
+            written_dates.append(date_str)
             _log_write("daily_log", page_id, "%s %s" % (date_str, content))
         else:
             print("ERROR|写入失败: %s %s" % (date_str, content))
@@ -223,6 +247,7 @@ def main():
 
     print("OK|Daily Log 新增 %d 条，跳过重复 %d 条；Weekly Review 新增 %d 条、更新 %d 条"
           % (created_daily, len(skipped_daily), created_weekly, len(updated_weekly)))
+    _save_state(written_dates)
 
 
 if __name__ == "__main__":
