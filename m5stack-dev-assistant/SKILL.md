@@ -24,7 +24,7 @@ description: M5Stack 开发全流程助手（默认板子 M5StickS3）：环境�
 3. 常见安装路径：macOS/Linux 查 `/usr/local/bin/`、`/opt/homebrew/bin/`、`/usr/bin/`、`~/.local/bin/`、`~/bin/`、`/Applications/Arduino IDE.app/Contents/Resources/app/bin/`（IDE 2.x 自带）；Windows 查 `%USERPROFILE%\bin\arduino-cli.exe`、`%LOCALAPPDATA%\Programs\Arduino IDE\arduino-cli.exe`。
 4. 私有目录 `~/.qoder-m5stack-dev/bin/arduino-cli`（Windows 为 `arduino-cli.exe`）；不存在则先走 setup 子流程。
 
-本机（Windows）现状：arduino-cli 1.5.1 与配置已在 `~/.qoder-m5stack-dev/`，esp32 core 3.3.11 已装，优先直接用私有目录路径。目录名保留 qoder 前缀仅为历史命名，任意 agent 均可使用。
+本机（Windows）现状：arduino-cli 1.5.1、私有配置与 M5Unified/M5GFX 已就位（`~/.qoder-m5stack-dev/`，GitHub 大文件需走代理 `127.0.0.1:7897`）；esp32 core 是否就绪以 `core list` 实测为准。目录名保留 qoder 前缀仅为历史命名，任意 agent 均可使用。
 
 ## 板子与 FQBN
 
