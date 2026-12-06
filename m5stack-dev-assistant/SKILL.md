@@ -62,8 +62,9 @@ description: M5Stack 开发全流程助手（默认板子 M5StickS3）：环境�
 | IMU | BMI270 六轴加速度计+陀螺仪（I2C 0x68） | `M5.Imu.getAccelData()` / `getGyroData()` |
 | 喇叭 | ES8311 编解码 + AW8737 功放 + 8Ω 1W | `M5.Speaker.tone()` / `toneW()` |
 | 麦克风 | MEMS 麦克风（SNR 65dB） | `M5.Mic` |
-| 红外 | 发射 G46 / 接收 G42 | `M5.Ir`；需先 `M5.Power.setExtOutput(true)` 供电 |
+| 红外 | 发射 G46 / 接收 G42 | `M5.Ir`；EXT_5V 默认随 `M5.begin()` 打开，向 Grove/EXT_5V 外供 5V 时用 `M5.Power.setExtOutput(false)` 切输入模式 |
+| 扩展口 | Grove PORT.A：GND/5V/G9(SDA)/G10(SCL)；Hat2-Bus 16P：G1–G8、G43、G44、BAT、3V3_L2、5V_IN、Boot | 外部 I2C 用 `Wire` 指定 G9/G10 |
 | 无线 | 2.4G Wi-Fi + BLE（ESP32-S3） | `WiFi.h` / `BLEDevice.h` |
-| 电源 | 250mAh 电池，USB-C | `M5.Power` |
+| 电源 | 250mAh 电池，USB-C，M5PM1 电源管理（I2C 0x6E） | `M5.Power` |
 
-注意：StickS3 没有 RTC，不要调用 `M5.Rtc`；初始化统一 `M5.begin()`，显示用 `M5.Display` 或 `M5.Lcd`；无震动马达，反馈走 `M5.Speaker`。
+注意：官方规格未列 RTC 芯片，勿依赖 `M5.Rtc`（M5Unified 源码挂有 RX8130 驱动实例，实际芯片待真机 I2C 探测）；初始化统一 `M5.begin()`，显示用 `M5.Display` 或 `M5.Lcd`；无震动马达，反馈走 `M5.Speaker`。
