@@ -90,10 +90,18 @@ def dispatch(parsed):
             cmd_ideas_list()
             return True
 
-        # ---- Review commands (simple summary for now) ----
+        # ---- Review commands ----
+        # 周报/月报由 Agent 生成日志后走 os_batch.py 落库（references/lifeos-update.md），
+        # 脚本侧只负责提示下一步，不在这里做分析。
 
-        elif command in ("weekly", "monthly"):
-            print(f"INFO| {command} review generation coming soon. Use `os {command}` to trigger agent analysis.")
+        elif command == "weekly":
+            print("INFO| 周报由 Agent 生成：读 references/lifeos-update.md §6，"
+                  "产出 JSON 后跑 python scripts/os_batch.py data.json（先 --dry-run）")
+            return True
+
+        elif command == "monthly":
+            print("INFO| 月报由 Agent 生成：读 references/lifeos-update.md §7，"
+                  "产出 JSON 后跑 python scripts/os_batch.py data.json（先 --dry-run）")
             return True
 
         elif command == "adventure":
