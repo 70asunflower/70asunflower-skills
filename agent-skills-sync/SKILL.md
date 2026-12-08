@@ -63,11 +63,15 @@ python scripts/skillsync.py adopt         # 收编散落副本进仓库（默认
 python scripts/skillsync.py link          # 把仓库技能分发到各 agent（默认 dry-run；--ensure 顺带建缺失的 agent 目录，需 --apply）
 python scripts/skillsync.py gitignore     # 刷新 .gitignore 第三方区块（只减不增）
 python scripts/skillsync.py prune         # 清理断链：技能删了、junction 还在（默认 dry-run）
-python scripts/skillsync.py rules         # 把主库 AGENTS.md 的规则块分发到各 agent 全局文件（默认 dry-run）
+python scripts/skillsync.py rules         # 公共底线(AGENTS.md) + 分 agent 适配(rules/<agent>.md) 分层分发（默认 dry-run）
 
 python scripts/lint_skills.py             # 技能规范检查（只查自建技能，--all 连第三方；--strict 警告也失败）
 python scripts/check_consistency.py       # README 与目录双向一致
 ```
+
+**分层与过滤（避免机械同步）**：
+- **规则分层**：`hub/AGENTS.md` 只放跨 agent 公共底线；各 agent 专属约束放 `hub/rules/<agent>.md`（如 `antigravity.md` 单独写入本地插件 `~/.gemini/config/plugins/antigravity-local-rules/rules/AGENTS.md`，与 `~/.gemini/GEMINI.md` 隔离不污染 Gemini CLI；`workbuddy.md` 专管 Low IL 沙箱删除检查）。
+- **技能归属过滤**：在 `~/.agents/skillsync.json` 中用 `skill_only_agents`（白名单，如 WorkBuddy 专属技能）与 `exclude`（单 agent 黑名单）声明；`link --apply` 自动同步 Antigravity `skills.json` 的 `exclude` 并摘除无关 agent 上被排除的 junction。
 
 安全约定：`adopt` / `link` / `prune` 默认只预演，加 `--apply` 才动文件；源目录只移动到 `_skillsync_backup/<时间戳>/`，绝不删除。
 

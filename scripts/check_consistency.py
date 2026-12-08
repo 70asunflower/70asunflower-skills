@@ -18,7 +18,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 README = REPO_ROOT / "README.md"
 GITIGNORE = REPO_ROOT / ".gitignore"
-SKIP_DIRS = {"scripts"}
+SKIP_DIRS = {"scripts", "rules"}
 SYNC_BLOCK_BEGIN = "# >>> skillsync"
 NAME_RE = re.compile(r"^name:\s*(.+?)\s*$", re.MULTILINE)
 LINK_RE = re.compile(r"\]\(\./([^/]+)/\)")

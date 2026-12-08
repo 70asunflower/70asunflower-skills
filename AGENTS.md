@@ -1,52 +1,33 @@
-# 本机技能库使用规则
+# 本机多 Agent 规则源（公共底座 + 分 Agent 适配）
 
-本文件是**唯一权威源**。修改这里，然后运行 `python scripts/skillsync.py rules --apply`
-把下面标记区块的内容分发到各 agent 的全局指令文件。
-
-不要直接去改各 agent 的 `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` 里的同名区块——下次分发会被覆盖。
+本文件维护**跨所有 agent 的公共最小底线**，各 agent 专属适配规则放在 `rules/<agent>.md`。
+修改后运行 `python scripts/skillsync.py rules --apply` 按 agent 自动组装并分发，不要直接手改各 agent 文件里的同步区块。
 
 <!-- BEGIN skillsync-rules -->
 ## 删除：一律进回收站（硬规则，不可破坏）
 
 **任何删除都必须进回收站，禁止永久删除。没有例外，除非用户在当次对话里明确说「直接删掉」。**
 
-### 为什么不能只写 `SendToRecycleBin`
-
-Windows 要求 **Medium 及以上完整性级别**才能写 `$Recycle.Bin`。被沙箱（Low IL，`S-1-16-4096`）限制的进程调用
-`[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(..., SendToRecycleBin)` 或 Shell 的 `delete` 动词时，
-系统**拒绝移动后静默降级为永久删除，并且返回成功**。实测：沙箱下删除，回收站文件数不变，文件已消失且不可恢复。
-
-### 正确做法（三步，缺一不可）
-
-1. **先确认完整性级别**，Low 就直接停下，不要删：
-   ```powershell
-   whoami /groups | Select-String "Mandatory Label"   # Low = 不能安全删除
-   ```
-2. **用全盘访问执行删除**（沙箱下无法进回收站），并核对回收站确实多出条目：
-   ```powershell
-   $before = (Get-ChildItem "D:\`$Recycle.Bin","C:\`$Recycle.Bin" -Recurse -File -Force -EA SilentlyContinue).Count
-   Add-Type -AssemblyName Microsoft.VisualBasic
-   [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($absPath,
-     [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
-     [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
-   $after = (Get-ChildItem "D:\`$Recycle.Bin","C:\`$Recycle.Bin" -Recurse -File -Force -EA SilentlyContinue).Count
-   if ($after -le $before) { 报错：未进回收站，操作不可接受 }
-   ```
-   目录用 `DeleteDirectory`，参数相同。
-3. **报告可恢复性**：删完告诉用户删了什么、在哪块盘的回收站、怎么还原。
-
-### 明确禁止
-
-- `Remove-Item -Force`、`del`、`rd`、`rm`、`rm -rf`、`shutil.rmtree`、`os.remove`、`[IO.File]::Delete`
-- `git clean -fdx`、`pnpm store prune`、`npm cache clean --force` 这类**无法进回收站**的批量清理——
-  必须先跟用户说明影响面与体积，得到同意才执行；能改为「移动到工作区 `_trash/<时间戳>/`」的优先那样做。
-- 删除前不打路径和体积、删除后不核对结果，就直接说「已清理」。
+- **Windows 进回收站做法**（删除前先打印路径与体积，删除前后核对计数确实增加）：
+  ```powershell
+  $before = (Get-ChildItem "D:\`$Recycle.Bin","C:\`$Recycle.Bin" -Recurse -File -Force -EA SilentlyContinue).Count
+  Add-Type -AssemblyName Microsoft.VisualBasic
+  [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($absPath,
+    [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+    [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+  $after = (Get-ChildItem "D:\`$Recycle.Bin","C:\`$Recycle.Bin" -Recurse -File -Force -EA SilentlyContinue).Count
+  if ($after -le $before) { throw "未进回收站，操作不可接受" }
+  ```
+  目录用 `DeleteDirectory`，参数相同。删完报告删了什么、在哪块盘回收站、怎么还原。
+- **明确禁止**：
+  - `Remove-Item -Force`、`del`、`rd`、`rm`、`rm -rf`、`shutil.rmtree`、`os.remove`、`[IO.File]::Delete`
+  - `git clean -fdx`、`pnpm store prune`、`npm cache clean --force` 等**无法进回收站**的批量清理——必须先说明影响面与体积并获同意；能移至工作区 `_trash/<时间戳>/` 优先移动。
 
 ## 用户级技能库
 
-本机所有 AI agent 的用户级技能共用同一主库：`D:\Projects\agent\skills\`（`hub\` 为自建技能 git 仓库，`vendor\` 为第三方技能，不入库）。各 agent 目录均为指向主库的链接或直挂，不要复制技能，也不要在当前 agent 的 skills 目录下新建真实目录。
+本机所有 AI agent 共用同一技能主库：`D:\Projects\agent\skills\`（`hub\` 为自建技能 git 仓库，`vendor\` 为第三方技能，不入库）。不要复制技能，也不要在当前 agent 的 skills 目录下新建真实目录。
 
-**凡涉及新建、删除、改名、重构、同步或排查技能，必须先读 `agent-skills-sync` 技能**，并遵循其重构原则、规范检查（`lint_skills.py`）与收尾同步三步（`link --apply` / `prune --apply` / `doctor` 归零）。
+**凡涉及新建、删除、改名、重构、同步或排查技能，必须先读 `agent-skills-sync` 技能**，并完成规范检查（`lint_skills.py`）与收尾同步三步（`link --apply` / `prune --apply` / `doctor` 归零）。
 
 ## Git 提交与署名
 
@@ -55,7 +36,7 @@ Windows 要求 **Medium 及以上完整性级别**才能写 `$Recycle.Bin`。被
   ```bash
   git -c user.name="<当前模型官方名>" commit -m "..."
   ```
-  - 保持用户原 `user.email` 不动；不确定自己叫什么时省略 `-c`，不要编造名字。
+  - 保持用户原 `user.email` 不动；不确定模型名时省略 `-c`，不要编造名字。
 
 ## 写长文
 

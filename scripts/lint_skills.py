@@ -39,7 +39,7 @@ import pathlib
 
 HUB = pathlib.Path(__file__).resolve().parent.parent
 VENDOR = HUB.parent / "vendor"
-SKIP_DIRS = {"scripts", "archive", "templates", ".git", ".github", "docs", "node_modules"}
+SKIP_DIRS = {"scripts", "rules", "archive", "templates", ".git", ".github", "docs", "node_modules"}
 MAX_LINES = 300
 MAX_BYTES = 20 * 1024
 DESC_MIN, DESC_MAX = 80, 600

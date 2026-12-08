@@ -24,6 +24,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -55,7 +56,7 @@ DEFAULT_AGENTS = {
 DEFAULT_HUB = HOME / ".agents" / "skills"
 CONFIG_PATH = HOME / ".agents" / "skillsync.json"
 
-SKIP_DIRS = {"_backup", "_dist", ".git", "node_modules", "__pycache__", ".venv", "venv"}
+SKIP_DIRS = {"_backup", "_dist", ".git", "node_modules", "__pycache__", ".venv", "venv", "scripts", "rules"}
 SKIP_NAMES = {".DS_Store", "Thumbs.db"}
 CORE_EXT = {".md", ".py", ".js", ".ts", ".sh", ".ps1", ".json", ".yaml", ".yml", ".txt"}
 MAX_HASH_BYTES = 4 * 1024 * 1024   # 单文件超过 4MB 只记大小不哈希
@@ -128,8 +129,9 @@ def load_config():
         "hub": str(DEFAULT_HUB),
         "roots": [],     # 技能根目录列表；hub 是其中之一，其余为只分发不入库的目录
         "agents": {k: str(v) for k, v in DEFAULT_AGENTS.items()},
-        "exclude": {},   # {agent: [skill, ...]} 该 agent 不接收的技能
-        "rules_targets": None,  # {agent: 路径 或 [路径, ...]} 覆盖 DEFAULT_RULE_TARGETS
+        "exclude": {},             # {agent: [skill, ...]} 该 agent 不接收的技能
+        "skill_only_agents": {},   # {skill: [agent, ...]} 仅分发给指定 agent 的专属技能
+        "rules_targets": None,     # {agent: 路径 或 [路径, ...]} 覆盖 DEFAULT_RULE_TARGETS
         "rules_backup_dir": None,  # 备份目录；不设则与被改文件同目录（豆包的项目级目标会污染项目根）
         "gitignore_untracked_block": True,
     }
@@ -145,6 +147,11 @@ def load_config():
                 cfg["agents"].update({k: str(v) for k, v in user["agents"].items()})
             if isinstance(user.get("exclude"), dict):
                 cfg["exclude"] = user["exclude"]
+            if isinstance(user.get("skill_only_agents"), dict):
+                cfg["skill_only_agents"] = {
+                    k: list(v) for k, v in user["skill_only_agents"].items()
+                    if isinstance(v, (list, tuple))
+                }
             if isinstance(user.get("rules_targets"), dict):
                 # 有的 agent 没有用户级指令文件（豆包就是：只读 <project>/AGENTS.md），
                 # 这类目标路径是本机/本项目专属的，不进仓库默认表，由本机配置声明。
@@ -159,6 +166,28 @@ def load_config():
     cfg["agents"] = {k: Path(v) for k, v in cfg["agents"].items()}
     cfg["roots"] = normalize_roots(cfg)
     return cfg
+
+
+def effective_excludes(cfg, agent):
+    """返回指定 agent 应排除的技能名集合（合并 exclude 黑名单与 skill_only_agents 白名单）。"""
+    ex = set((cfg.get("exclude") or {}).get(agent, []))
+    for skill, allowed in (cfg.get("skill_only_agents") or {}).items():
+        if agent not in allowed:
+            ex.add(skill)
+    return ex
+
+
+def _match_exclude_patterns(name, patterns):
+    """匹配 skills.json 条目里的 exclude 模式（精确名或完整正则）。"""
+    for pat in patterns or []:
+        if pat == name:
+            return True
+        try:
+            if re.fullmatch(pat, name):
+                return True
+        except re.error:
+            pass
+    return False
 
 
 def normalize_roots(cfg):
@@ -235,17 +264,31 @@ def collect(cfg):
         if base.is_file() and base.suffix == ".json":
             try:
                 data = json.loads(base.read_text(encoding="utf-8"))
-                mounted_roots = [Path(e["path"]).resolve() for e in data.get("entries", []) if "path" in e]
+                top_excl = data.get("exclude") or []
+                entry_map = [
+                    (Path(e["path"]).resolve(), e.get("exclude") or [])
+                    for e in data.get("entries", [])
+                    if "path" in e
+                ]
                 for r in cfg.get("roots") or [cfg["hub"]]:
                     r_resolved = Path(r).resolve()
-                    if any(same_path(r_resolved, mr) for mr in mounted_roots):
-                        for ch in sorted(r.iterdir(), key=lambda p: p.name.lower()):
-                            if ch.is_dir() and not ch.name.startswith(".") and ch.name not in SKIP_DIRS and (ch / "SKILL.md").exists():
-                                items[ch.name] = {
-                                    "kind": "link",
-                                    "target": str(ch),
-                                    "target_path": ch
-                                }
+                    matched = [ex for mr, ex in entry_map if same_path(r_resolved, mr)]
+                    if not matched:
+                        continue
+                    root_excl = list(top_excl) + matched[0]
+                    for ch in sorted(r.iterdir(), key=lambda p: p.name.lower()):
+                        if (
+                            ch.is_dir()
+                            and not ch.name.startswith(".")
+                            and ch.name not in SKIP_DIRS
+                            and (ch / "SKILL.md").exists()
+                            and not _match_exclude_patterns(ch.name, root_excl)
+                        ):
+                            items[ch.name] = {
+                                "kind": "link",
+                                "target": str(ch),
+                                "target_path": ch
+                            }
             except Exception:
                 pass
             result[agent] = {"__absent__": False, "base": str(base), "skills": items}
@@ -321,20 +364,21 @@ def cmd_status(cfg, args):
 
     hub_s = " | ".join(str(r) for r in cfg["roots"])
     print(f"技能根 ({len(cfg['roots'])}): {hub_s}  (共 {len(hub)} 项)\n")
-    print("状态说明: hub=主库真实目录  ->hub=正确链接  ->other=指向别处  REAL=真实副本(未归集)  . =无  NO-MD=目录无SKILL.md\n")
+    print("状态说明: hub=主库真实目录  ->hub=正确链接  ->other=指向别处  REAL=真实副本(未归集)  - =策略排除  . =无  NO-MD=目录无SKILL.md\n")
 
     widths = {a: max(len(a), 8) for a in agents}
     head = "技能".ljust(38) + " " + " ".join(a.ljust(widths[a]) for a in agents)
     print(head)
     print("-" * len(head))
     rows = []
+    agent_excl = {a: effective_excludes(cfg, a) for a in agents}
     for s in all_skills:
         cells = []
         flags = []
         for a in agents:
             it = col[a]["skills"].get(s)
             if it is None:
-                cells.append(".".ljust(widths[a]))
+                cells.append(("-" if s in agent_excl[a] else ".").ljust(widths[a]))
                 continue
             if it["kind"] == "link":
                 tgt = it.get("target_path")
@@ -831,28 +875,54 @@ def cmd_link(cfg, args):
 
     plan = []
     missing_dirs = []
-    exclude = cfg.get("exclude") or {}
     for a, base in cfg["agents"].items():
         base = Path(base)
+        ex = effective_excludes(cfg, a)
         if base.is_file() and base.suffix == ".json":
             try:
                 data = json.loads(base.read_text(encoding="utf-8"))
-                entries = data.get("entries", [])
-                mounted = [Path(e["path"]).resolve() for e in entries if "path" in e]
+                entries = list(data.get("entries", []))
                 needed = [Path(r).resolve() for r in (cfg.get("roots") or [cfg["hub"]])]
-                missing = [r for r in needed if not any(same_path(r, m) for m in mounted)]
-                if missing:
-                    if apply:
-                        for mr in missing:
-                            entry = {"path": str(mr).replace("\\", "/")}
-                            if same_path(mr, cfg["hub"]):
-                                entry["exclude"] = ["scripts"]
-                            entries.append(entry)
-                        data["entries"] = entries
-                        base.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-                        print(f"  [ok config] {a} 挂载新根目录: {missing}")
+                changed = False
+                change_notes = []
+                for mr in needed:
+                    root_excl = {
+                        n for n in ex
+                        if n in hub and same_path(hub[n]["root"], mr)
+                    }
+                    if same_path(mr, cfg["hub"]):
+                        root_excl |= {"scripts", "rules"}
+                    desired_excl = sorted(root_excl)
+
+                    matched_entry = None
+                    for e in entries:
+                        if "path" in e and same_path(Path(e["path"]).resolve(), mr):
+                            matched_entry = e
+                            break
+                    if matched_entry is None:
+                        new_entry = {"path": str(mr).replace("\\", "/")}
+                        if desired_excl:
+                            new_entry["exclude"] = desired_excl
+                        entries.append(new_entry)
+                        changed = True
+                        change_notes.append(f"+mount {mr.name}")
                     else:
-                        print(f"  [need-mount] {a} 需挂载: {missing}")
+                        cur_excl = sorted(matched_entry.get("exclude") or [])
+                        if cur_excl != desired_excl:
+                            if desired_excl:
+                                matched_entry["exclude"] = desired_excl
+                            else:
+                                matched_entry.pop("exclude", None)
+                            changed = True
+                            change_notes.append(f"exclude({mr.name})={desired_excl}")
+
+                if changed:
+                    if apply:
+                        data["entries"] = entries
+                        base.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                        print(f"  [ok config] {a} 更新 {base.name}: {', '.join(change_notes)}")
+                    else:
+                        print(f"  [update-cfg] {a} {base.name}: {', '.join(change_notes)}")
             except Exception as e:
                 print(f"[warn] {a} 配置更新失败: {e}")
             continue
@@ -864,12 +934,13 @@ def cmd_link(cfg, args):
             else:
                 missing_dirs.append(a)
                 continue
-        ex = set(exclude.get(a, []))
         for name in names:
-            if name in ex:
-                continue
             p = base / name
             target = Path(hub[name]["root"]) / name
+            if name in ex:
+                if is_link(p) and same_path(link_target(p), target):
+                    plan.append(("unlink-excl", a, name))
+                continue
             if is_link(p):
                 if same_path(link_target(p), target):
                     continue
@@ -880,7 +951,7 @@ def cmd_link(cfg, args):
                 plan.append(("link", a, name))
 
     for action, a, name in plan:
-        print(f"  [{action:<10}] {a}/{name}")
+        print(f"  [{action:<11}] {a}/{name}")
 
     if missing_dirs:
         print(f"\n[warn] 这些 agent 已注册但 skills 目录不存在，已跳过：{', '.join(sorted(missing_dirs))}")
@@ -898,6 +969,8 @@ def cmd_link(cfg, args):
             make_junction(p, target)
         elif action == "link":
             make_junction(p, target)
+        elif action == "unlink-excl":
+            remove_junction(p)
         print(f"  ok {action} {a}/{name}")
     print("\n完成。")
     return 0
@@ -990,19 +1063,32 @@ def cmd_gitignore(cfg, args):
 
 RULE_BEGIN = "<!-- BEGIN skillsync-rules -->"
 RULE_END = "<!-- END skillsync-rules -->"
+AGENT_RULE_BEGIN = "<!-- BEGIN skillsync-agent-rules -->"
+AGENT_RULE_END = "<!-- END skillsync-agent-rules -->"
 
 DEFAULT_RULE_TARGETS = {
     "claude": HOME / ".claude" / "CLAUDE.md",
     "codex": HOME / ".codex" / "AGENTS.md",
     "zcode": HOME / ".zcode" / "AGENTS.md",
     "gemini": HOME / ".gemini" / "GEMINI.md",
-    "antigravity": HOME / ".gemini" / "GEMINI.md",
+    # Antigravity 共用 ~/.gemini/GEMINI.md 加载公共底线；专属规则放独享本地插件，
+    # 既避免在 Antigravity 里重复注入公共底线，也避免把 Antigravity 专属约束混进 Gemini CLI。
+    "antigravity": HOME / ".gemini" / "config" / "plugins" / "antigravity-local-rules" / "rules" / "AGENTS.md",
     "dsh": HOME / ".dsh" / "AGENTS.md",
     "qoder": HOME / ".qoder-cn" / "AGENTS.md",
     "qoder-intl": HOME / ".qoder" / "AGENTS.md",
     # WorkBuddy 的记忆文件在 user-<id>-personal/ 下，id 每台机器不同，用通配展开
     "workbuddy": HOME / ".workbuddy" / "user-*-personal" / "MEMORY.md",
     "workbuddy-ai": HOME / ".workbuddy-ai" / "user-*-personal" / "MEMORY.md",
+}
+
+# 仅写该 agent 专属适配段（不重复公共底线），适用于与公共规则文件并存的插件通道
+AGENT_ONLY_RULE_TARGETS = {"antigravity"}
+
+# 同家族多版本共享同一份 rules/<profile>.md（若存在精确 rules/<agent>.md 则优先精确文件）
+RULE_PROFILE_ALIAS = {
+    "workbuddy-ai": "workbuddy",
+    "qoder-intl": "qoder",
 }
 
 
@@ -1037,8 +1123,8 @@ def merge_rule_targets(cfg):
     return merged
 
 
-def read_rule_block(hub):
-    """从主库 AGENTS.md 里取出规则区块。"""
+def read_base_rule_body(hub):
+    """从主库 AGENTS.md 取出跨 agent 公共底线正文（不含起止注释标记）。"""
     src = Path(hub) / "AGENTS.md"
     if not src.exists():
         return None
@@ -1046,18 +1132,63 @@ def read_rule_block(hub):
     i, j = text.find(RULE_BEGIN), text.find(RULE_END)
     if i < 0 or j < 0:
         return None
-    return text[i:j + len(RULE_END)]
+    return text[i + len(RULE_BEGIN):j].strip()
+
+
+def read_agent_rule_body(hub, agent):
+    """读取 hub/rules/<agent>.md（或同家族别名）中的 agent 专属适配规则。"""
+    rules_dir = Path(hub) / "rules"
+    candidates = [agent]
+    alias = RULE_PROFILE_ALIAS.get(agent)
+    if alias and alias not in candidates:
+        candidates.append(alias)
+    for key in candidates:
+        p = rules_dir / f"{key}.md"
+        if p.is_file():
+            return p.read_text(encoding="utf-8").strip()
+    return ""
+
+
+def compose_rule_block(hub, agent, base_body):
+    """按 agent 组装规则区块，返回 (begin_marker, end_marker, block_text)。"""
+    extra = read_agent_rule_body(hub, agent)
+    if agent in AGENT_ONLY_RULE_TARGETS:
+        if not extra:
+            return None, None, None
+        return AGENT_RULE_BEGIN, AGENT_RULE_END, f"{AGENT_RULE_BEGIN}\n{extra}\n{AGENT_RULE_END}"
+    body = f"{base_body}\n\n{extra}" if extra else base_body
+    return RULE_BEGIN, RULE_END, f"{RULE_BEGIN}\n{body}\n{RULE_END}"
+
+
+def _is_plugin_rule_path(path: Path) -> bool:
+    """判断是否为 Antigravity 本地插件规则路径（.../plugins/<name>/rules/*.md）。"""
+    return path.parent.name == "rules" and path.parent.parent.parent.name == "plugins"
+
+
+def _ensure_plugin_manifest(rule_path: Path):
+    """为插件式规则目录补齐 plugin.json（若尚不存在）。"""
+    plugin_dir = rule_path.parent.parent
+    plugin_dir.mkdir(parents=True, exist_ok=True)
+    rule_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest = plugin_dir / "plugin.json"
+    if not manifest.exists():
+        payload = {
+            "name": plugin_dir.name,
+            "displayName": "Antigravity Local Rules",
+            "version": "1.0.0",
+            "description": "Machine-local rules tailored specifically for Antigravity, managed by skillsync.",
+        }
+        manifest.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def cmd_rules(cfg, args):
-    """把主库 AGENTS.md 的规则区块分发到各 agent 的全局指令文件。
+    """把主库公共规则（AGENTS.md）+ 分 agent 适配规则（rules/<agent>.md）分发到各 agent。
 
-    只维护标记区块，不碰文件里其他内容。旧版（没有标记、整篇都是规则）
-    会被整体替换，替换前自动备份。
+    只维护标记区块，不碰文件里其他内容。更新前自动备份。
     """
     apply = args.apply
-    block = read_rule_block(cfg["hub"])
-    if not block:
+    base_body = read_base_rule_body(cfg["hub"])
+    if not base_body:
         print(f"错误：在 {cfg['hub'] / 'AGENTS.md'} 里找不到规则标记区块")
         return 2
 
@@ -1070,19 +1201,32 @@ def cmd_rules(cfg, args):
             print(f"  [跳过] {name:<12} 未找到目标目录")
             continue
 
+        begin_mk, end_mk, block = compose_rule_block(cfg["hub"], name, base_body)
+        if not block:
+            print(f"  [跳过] {name:<12} 无对应专属规则文件")
+            continue
+
+        has_extra = bool(read_agent_rule_body(cfg["hub"], name))
+        tag = "+专属" if (has_extra and name not in AGENT_ONLY_RULE_TARGETS) else ("仅专属" if name in AGENT_ONLY_RULE_TARGETS else "公共")
+
         for path in paths:
+            is_plugin = _is_plugin_rule_path(path)
             if not path.parent.exists():
-                print(f"  [跳过] {name:<12} 目录不存在: {path.parent}")
-                continue
+                # 仅当上层 plugins/ 目录（或其父配置目录）存在时才自动创建插件规则目录
+                if is_plugin and path.parent.parent.parent.parent.exists():
+                    pass
+                else:
+                    print(f"  [跳过] {name:<12} 目录不存在: {path.parent}")
+                    continue
 
             old = path.read_text(encoding="utf-8") if path.exists() else ""
 
-            if RULE_BEGIN in old and RULE_END in old:
-                i = old.find(RULE_BEGIN)
-                j = old.find(RULE_END) + len(RULE_END)
+            if begin_mk in old and end_mk in old:
+                i = old.find(begin_mk)
+                j = old.find(end_mk) + len(end_mk)
                 new = old[:i] + block + old[j:]
                 action = "更新区块"
-            elif old.strip() and "用户级技能库" in old:
+            elif begin_mk == RULE_BEGIN and old.strip() and "用户级技能库" in old:
                 # 旧版整篇都是规则，整体替换
                 new = "# 本机技能库与写作规则\n\n" + block + "\n"
                 action = "替换旧版"
@@ -1091,23 +1235,23 @@ def cmd_rules(cfg, args):
                 action = "追加区块"
             else:
                 new = block + "\n"
-                action = "新建"
+                action = "新建插件" if is_plugin else "新建"
 
             if new == old:
-                print(f"  [无变化] {name:<12} {path}")
+                print(f"  [无变化] {name:<12} ({tag}) {path}")
                 continue
 
-            print(f"  [{action}] {name:<12} {path}")
+            print(f"  [{action}] {name:<12} ({tag}) {path}")
             changed += 1
             if apply:
+                if is_plugin:
+                    _ensure_plugin_manifest(path)
                 if path.exists() and old.strip():
-                    # 备份别丢在被改文件旁边：豆包的目标是项目级 AGENTS.md，
-                    # 就地留 .bak 会让项目根目录多出巡检认不出的散落文件。
                     bkdir = cfg.get("rules_backup_dir")
                     if bkdir:
                         dst = Path(bkdir) / stamp
                         dst.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(path, dst / f"{path.parent.name}__{path.name}")
+                        shutil.copy2(path, dst / f"{name}__{path.name}")
                     else:
                         shutil.copy2(path, path.with_name(path.name + f".bak.{stamp}"))
                 path.write_text(new, encoding="utf-8")
