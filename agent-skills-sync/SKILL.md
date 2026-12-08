@@ -1,6 +1,6 @@
 ---
 name: agent-skills-sync
-description: 管理本机多个 AI agent（WorkBuddy 国内版/海外版 / Claude Code / Codex / ZCode / Gemini CLI / Antigravity / DeepSeek Harness / Qoder / 豆包 DoubaoWork）共享用户级技能的单一真相源。当用户问「技能怎么同步到所有 agent」「新建一个技能」「写个 skill」「这个技能该放哪」「加一个技能到所有 agent」「某个 agent 里看不到技能」「junction 链路断了」，或需要诊断/修复技能目录结构时使用。新建技能前必读：技能只能建在主库，不能用 skill-creator 的默认路径。
+description: 管理本机多个 AI agent（WorkBuddy 国内版/海外版 / Claude Code / Codex / ZCode / Gemini CLI / Antigravity / DeepSeek Harness / Qoder / 豆包 DoubaoWork）共享用户级技能的单一真相源。当用户问「技能怎么同步到所有 agent」「新建/修改/重构/删除技能」「写个 skill」「这个技能该放哪」「加一个技能到所有 agent」「某个 agent 里看不到技能」「junction 链路断了」，或需要维护、规范检查、诊断/修复技能目录结构时使用。改动任何技能前必读。
 agent_created: true
 ---
 
@@ -63,13 +63,35 @@ python scripts/skillsync.py adopt         # 收编散落副本进仓库（默认
 python scripts/skillsync.py link          # 把仓库技能分发到各 agent（默认 dry-run；--ensure 顺带建缺失的 agent 目录，需 --apply）
 python scripts/skillsync.py gitignore     # 刷新 .gitignore 第三方区块（只减不增）
 python scripts/skillsync.py prune         # 清理断链：技能删了、junction 还在（默认 dry-run）
+python scripts/skillsync.py rules         # 把主库 AGENTS.md 的规则块分发到各 agent 全局文件（默认 dry-run）
+
+python scripts/lint_skills.py             # 技能规范检查（只查自建技能，--all 连第三方；--strict 警告也失败）
+python scripts/check_consistency.py       # README 与目录双向一致
 ```
 
 安全约定：`adopt` / `link` / `prune` 默认只预演，加 `--apply` 才动文件；源目录只移动到 `_skillsync_backup/<时间戳>/`，绝不删除。
 
+## 维护原则：更新即重构，禁止末尾追加
+
+技能每次触发都会整篇读进上下文，篇幅直接等于成本：
+
+- **默认动作是重构，不是新增**：新知识先判断归属——替换旧条目 / 合并进既有条目，确实开了新主题才新增。
+- **每次更新都要能回答「删了什么」**：删掉版本变更日志、升级叙事、事故经过（只留规则）、跨技能重复规则、对执行无帮助的日期与出处。
+- **同一规则只在一个技能里维护**，其余技能留一行指针，避免多处漂移。
+- **瘦身顺序**：删叙事与日志 → 跨技能去重 → 最后再把代码抽到 `scripts/`。
+- **长技能（>300 行）**优先把细节拆到 `references/` 或 `scripts/`，正文只留判断规则、症状索引与指针。
+
 ## 日常流程
 
-**改技能**：直接编辑仓库里的文件，保存即生效，无需任何命令。
+**强制收尾三步**：任何技能改动（新增 / 删除 / 改名 / 改 frontmatter）做完，必须依次跑完下面三步，**`doctor` 不归零不算完成**：
+
+```bash
+python scripts/skillsync.py link --apply    # 新增技能补链接
+python scripts/skillsync.py prune --apply   # 已删技能清断链
+python scripts/skillsync.py doctor          # 必须回到「问题数: 0」
+```
+
+**改技能**：直接编辑仓库里的文件，保存即生效，无需任何命令（若改了 frontmatter 仍跑收尾三步）。
 
 **加技能**：
 
@@ -98,7 +120,19 @@ grep -rn "<旧技能名>" --include=SKILL.md .
 
 **从某 agent 目录吸收新技能**：`python scripts/skillsync.py adopt --only <skill> --apply`。
 
-## 提交闸门
+## 技能规范与提交闸门
+
+规范的**唯一可执行定义**是 `scripts/lint_skills.py`，提交闸门会自动运行，有 error 直接拒绝提交：
+
+- **三条硬要求（error）**：
+  - `frontmatter`：`---` 开头、有 `name` 且与目录名一致、有 `description`
+  - `description` 80–600 字：只写「做什么 + 何时用」，写长会被截断且费 token
+  - 引用必须存在：正文引用的 `scripts/` 或 `references/` 下文件必须真实存在；有 `scripts/` 目录就必须在正文说明用法
+- **六条建议（warning）**：
+  - `SKILL.md` 超 300 行拆分到 `references/` 或 `scripts/`；目录不留 `__pycache__` / `.DS_Store`
+  - description 或正文写明「何时用」（`Triggers:` 或「何时使用」段）
+  - `references/` 和 `templates/` 每个文件都要在正文提到；`references` 保持一层深度（不互相嵌套内链）
+  - 超过 100 行的参考文件顶部放 `## Contents`；人工核查全文术语一致
 
 约定破了问题会立刻回来，所以把检查挂在提交上，而不是靠事后 `scan` 发现。`scripts/precommit.py` 装在 `.git/hooks/pre-commit`：
 
@@ -157,7 +191,7 @@ git commit --no-verify                          # 临时跳过
 
 **冲突保护**：若某 agent 目录的真实副本与仓库正文（SKILL.md 去掉 frontmatter 后）不同，`link` 会自动隔离该技能，既不分发也不回链——因为分发会把仓库版本塞给别的 agent，回链会丢掉 agent 侧的改动。这类必须人工定夺。
 
-**归集已有的真实副本**（`link` 会跳过它们，得手工做）：先比对 mtime——副本早于主库 = 主库更新，可安全替换；再把副本移进 `_skillsync_backup/<时间戳>/<agent>/`，原位 `mklink /J` 指向主库。**判断 junction 是否合规不能用 `realpath`**：它会把整条链解析到底，`workbuddy → zcode → 主库` 这种两跳看起来和直连一样。要比对 `os.readlink()` 拿到的**直接目标**。
+**归集已有的真实副本**（`link` 会跳过它们，得手工做）：先比对 mtime——副本早于主库 = 主库更新，可安全替换；再把副本移进 `_skillsync_backup/<时间戳>/<agent>/`，原位 `mklink /J` 指向主库。**判断 junction 是否合规不能只看 `os.path.isjunction()` 或 `os.path.realpath()`**：链式 junction（`workbuddy → zcode → 主库`）前者也为 `True`、后者会解析到底掩盖两跳，必须比对 `os.readlink()` 的**直接目标**；另 `os.path.islink()` 对 junction 返回 `False`，`find -name SKILL.md` 也不跟随 junction（需直接测试目标 `SKILL.md` 可读）。
 
 **漂移多是渠道差异，不是内容冲突**：zcode 的 skillhub 会往 frontmatter 注入 `display_name`/`visibility`/`metadata`，Claude 侧多 `locales/zh-CN.json`，还有完整仓库 vs 精简发布版之差（`fixtures`/`tests`/`__pycache__`）。`scan` 按「正文是否相同」分类，正文相同即可安全合并。
 
