@@ -31,18 +31,30 @@ def main():
 
     from cascadio import step_to_glb  # miniconda 环境
 
-    # ASCII 临时输出路径（仅文件名部分也需 ASCII）
-    tmp = os.path.join(tempfile.gettempdir(), f"cascadio_{os.getpid()}.glb")
+    # ASCII 临时输入/输出路径（OCCT 对非 ASCII 输入和输出路径均会报错）
+    tmp_dir = tempfile.gettempdir()
+    tmp_in = None
+    occt_src = src
+    if not src.isascii():
+        ext = os.path.splitext(src)[1] or ".stp"
+        tmp_in = os.path.join(tmp_dir, f"cascadio_in_{os.getpid()}{ext}")
+        shutil.copy2(src, tmp_in)
+        occt_src = tmp_in
+    tmp = os.path.join(tmp_dir, f"cascadio_{os.getpid()}.glb")
     if os.path.exists(tmp):
         os.remove(tmp)
 
     print(f"[RUN ] {os.path.getsize(src) / 1e6:.0f} MB STEP -> GLB (tol_linear={tol}mm, 并行)")
     t0 = time.time()
-    rc = step_to_glb(src, tmp, tol_linear=tol, tol_angular=0.5, include_materials=True)
+    try:
+        rc = step_to_glb(occt_src, tmp, tol_linear=tol, tol_angular=0.5, include_materials=True)
+    finally:
+        if tmp_in and os.path.exists(tmp_in):
+            os.remove(tmp_in)
     el = time.time() - t0
 
     if rc != 0 or not os.path.exists(tmp):
-        print(f"[FAIL] rc={rc} elapsed={el:.0f}s（若为 Cannot open output file，多为非 ASCII 路径）")
+        print(f"[FAIL] rc={rc} elapsed={el:.0f}s（若报 StepFile Undefined Parsing，先检查 STEP 文件末尾是否下载截断）")
         return 1
 
     shutil.move(tmp, dst)

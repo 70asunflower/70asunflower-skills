@@ -11,6 +11,9 @@
 | **整个装配散架**（零件四处乱飞、堆在原点附近） | 合并几何时未烘焙节点世界变换；glTF 装配的位移/旋转挂在节点树上，几何体本身只有局部坐标 | 每件 `geometry.applyMatrix4(mesh.matrixWorld)` 后再合并；`gltf.scene.updateMatrixWorld(true)` 要先于遍历 |
 | 散架修复后部分零件仍错位/变形 | 同一 meshDef 被多节点实例复用（螺丝、垫片），`applyMatrix4` 直接改了共享 BufferAttribute，污染其他实例 | 烘焙前 `position/normal/index` 一律 `.clone()` 深拷贝 |
 | 转换在**结束时**报 `Cannot open output file` | OCCT 写不了非 ASCII 路径（Windows 中文目录），且报错发生在整场转换（数百秒）结束、工时全废 | 输出到 ASCII 临时目录，成功后 `shutil.move` 回目标；用 `scripts/step_to_glb.py` 已内置 |
+| 转换直接报 `Cannot open input file` 或 `StepFile Undefined Parsing` | OCCT 同样读不了非 ASCII **输入**路径；或 STEP 文件下载不完整截断 | `scripts/step_to_glb.py` 已同步把非 ASCII 输入拷至 ASCII 临时文件；解析报错先检查文件尾是否缺 `END-ISO-10303-21;` 并核对备份/旧版目录 |
+| 金属零件（光口笼、CNC 壳、电容顶）发灰死黑像塑料 | 场景无 `scene.environment` 环境贴图，高 `metalness` 材质反射纯黑 | 展示级硬件模型加中性白高对比 `PMREMGenerator` 环境贴图 + 低环境光 + `ACESFilmicToneMapping`（纯外部 CAD 精确验色仍保 Linear 规则，见 `hardware_showcase_rendering.md`） |
+| `snap` 截带 `?view=...&clean=1` 的本地 HTML 报 `input not found` | `snap` 对非 HTTP 输入检查文件存在，且 `snap.cmd` 经 `cmd.exe` 会吞 `&` | 起临时 `python -m http.server` + `node .../snap/scripts/run.mjs --batch jobs.json` 批量截图与审计 |
 | 颜色发灰/发暗/过曝 | r128 GLTFLoader 不做 sRGB→Linear 转换，又开了 sRGBEncoding 输出或 ACES 色调映射 | 保持默认 Linear 输出管线 + `NoToneMapping`，CAD 颜色即原样还原 |
 | 黑色/灰色零件泛蓝光、灰色机壳泛金 | 场景里有彩色补光灯（如 0x93c5fd 蓝、0xfef08a 黄），深色材质镜面反射补光色 | **灯光一律中性白**：Ambient + 2~3 盏白色 Directional，不加彩色光 |
 | 零件有塑料假高光、像喷了漆 | 生成器全局覆盖 metalness/roughness（如强制 metalness=0.15） | 尊重 GLB 自带 PBR 值，最多把 roughness>0.95 压到 0.85 |
