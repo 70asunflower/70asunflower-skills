@@ -1,49 +1,68 @@
 #!/usr/bin/env python3
-"""project-init: 给项目立底线（git + 规范 + 项目记忆/日志），结构按 profile 声明，不搞一刀切。
+"""project-init: 给项目立底线（git + 安全门禁 + 规范 + 三层留痕 + 恢复点），结构按 profile 声明。
 
 用法:
     python init_project.py [目标目录] [选项]                建立底线（默认 profile=minimal）
     python init_project.py [目标目录] --adopt [--apply]     接管已有项目：补底线 + 输出/执行迁移建议
-    python init_project.py [目标目录] --upgrade             规范模板升级：打印 diff，新模板写入 tmp/
+    python init_project.py [目标目录] --upgrade             规范模板升级：保留自定义章节，diff 写入 tmp/
+    python init_project.py [目标目录] --install-hook        单独为已有 git 项目安装/更新 pre-commit 安全门禁
 
 选项:
     --profile NAME  minimal(默认) | docs | software   目录结构预设
-    --dirs "a:用途,b:用途"                            追加自定义顶层目录（可反复给）
+    --dirs "a:用途"                                   追加自定义顶层目录（可反复给）
     --type DESC     项目类型：软件 | 文档 | 混合（默认由 profile 推断，含「软件」才启用开发流程）
     --model ID      当前 agent 的模型官方名，写入首条日志与首次提交署名（强烈建议传）
     --name NAME     项目名，默认取目录名
     --stack DESC    技术栈，写入 AGENTS.md
     --for SPEC      agent 入口：none(默认，按需由各 agent 自建) | all | claude,gemini,...
-    --force         覆盖已存在的规范文件
+    --no-hook       跳过 .git/hooks/pre-commit 安全门禁安装
+    --force         覆盖已存在的规范文件 / 自定义 hook
     --no-git        跳过 git init（违反底线，仅极特殊场景）
+    --json          以结构化 JSON 输出执行结果
+    -v, --version   输出规范模板版本
 """
 from __future__ import annotations
 
 import argparse
 import difflib
+import json
 import os
 import re
 import shutil
-import subprocess
+import stat
 import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
-except Exception:
-    pass
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 
-VERSION = "2.1.0"
-SKILL_DIR = Path(__file__).resolve().parent.parent
+from _common import (
+    CODE_EXTS,
+    DOC_EXTS,
+    HOOK_MARKER,
+    MEMORY_TPL,
+    PRE_COMMIT_HOOK,
+    SKILL_DIR,
+    SKIP_DIRS,
+    TMP_EXTS,
+    UNTRACKED_DIRS,
+    VERSION,
+    ensure_utf8_stdio,
+    iter_entries,
+    parse_structure,
+    run_git,
+)
+
+ensure_utf8_stdio()
+
 TEMPLATE = SKILL_DIR / "assets" / "AGENTS.template.md"
 SOFTWARE_TPL_DIR = SKILL_DIR / "assets" / "software"
 SECTION_SOFTWARE = SKILL_DIR / "assets" / "sections" / "software.md"
 SECTION_PLAIN = SKILL_DIR / "assets" / "sections" / "plain.md"
 
-# 结构预设：只声明「项目实际有什么」，不假装所有项目都长一样
 PROFILES: dict[str, dict] = {
     "minimal": {"type": "文档", "dirs": []},
     "docs": {"type": "文档", "dirs": [
@@ -56,28 +75,29 @@ PROFILES: dict[str, dict] = {
         ("tmp/", "临时区：一次性脚本、草稿、原始数据、中间输出", "否"),
     ]},
 }
-MEMORY_ROW = ("memory/", "项目记忆与日志：MEMORY.md + 当日日志", "是")
+MEMORY_ROW = ("memory/", "项目记忆与日志：MEMORY.md（含恢复点）+ 当日日志", "是")
 
-# 各 agent 入口（默认不预建；AGENTS.md 第 7 节给了对照表，agent 自己按需建）
 POINTER_BODY = (
     "# 项目规范入口\n\n"
     "开始本项目任何工作前，先完整阅读项目根目录的 `AGENTS.md`——"
     "它是本项目全部协作规范的唯一来源，必须严格遵守。\n"
 )
 ADAPTERS: dict[str, dict[str, str]] = {
-    "claude": {"path": "CLAUDE.md",
-               "body": "# 项目规范入口\n\n@AGENTS.md\n\n> 上一行是 Claude Code 的导入语法。若未生效，请完整阅读 AGENTS.md 并严格遵守。\n"},
+    "claude": {
+        "path": "CLAUDE.md",
+        "body": "# 项目规范入口\n\n@AGENTS.md\n\n> 上一行是 Claude Code 的导入语法。若未生效，请完整阅读 AGENTS.md 并严格遵守。\n",
+    },
     "gemini": {"path": "GEMINI.md", "body": POINTER_BODY},
     "qwen": {"path": "QWEN.md", "body": POINTER_BODY},
-    "cursor": {"path": ".cursor/rules/project-rules.mdc",
-               "body": "---\nalwaysApply: true\n---\n\n" + POINTER_BODY},
+    "cursor": {
+        "path": ".cursor/rules/project-rules.mdc",
+        "body": "---\nalwaysApply: true\n---\n\n" + POINTER_BODY,
+    },
     "windsurf": {"path": ".windsurfrules", "body": POINTER_BODY},
     "cline": {"path": ".clinerules", "body": POINTER_BODY},
     "copilot": {"path": ".github/copilot-instructions.md", "body": POINTER_BODY},
 }
 
-# --adopt 迁移建议的启发式表
-SKIP_DIRS = {"node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".git", ".idea", ".vscode"}
 KEEP_ROOT = {
     "AGENTS.md", "CLAUDE.md", "GEMINI.md", "QWEN.md", "MEMORY.md", "README.md",
     ".gitignore", ".gitattributes", ".editorconfig", ".env", ".env.example",
@@ -87,12 +107,6 @@ KEEP_ROOT = {
     "poetry.lock", "uv.lock", "Pipfile", "Pipfile.lock", "environment.yml", "MANIFEST.in",
 }
 KEEP_PREFIX = ("README", "LICENSE", "CHANGELOG")
-DOC_EXTS = {".md", ".docx", ".doc", ".pdf", ".pptx", ".ppt", ".xlsx", ".xls", ".epub", ".tex", ".bib", ".txt"}
-CODE_EXTS = {".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".c", ".h", ".cpp", ".hpp", ".cc",
-             ".cs", ".go", ".rs", ".rb", ".php", ".swift", ".kt", ".scala", ".lua", ".r",
-             ".sh", ".ps1", ".bat", ".sql", ".ipynb", ".vue", ".dart", ".m"}
-TMP_EXTS = {".zip", ".rar", ".7z", ".tar", ".gz", ".csv", ".tsv", ".log", ".parquet",
-            ".db", ".sqlite", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".mp4", ".mov", ".wav", ".mp3"}
 
 README_TPL = """# {name}
 
@@ -102,38 +116,28 @@ README_TPL = """# {name}
 
 见 [AGENTS.md](AGENTS.md) 第 1 节（结构的唯一来源，改结构就改那张表）。
 
-## 协作
+## 协作与恢复
 
 任何 AI Agent 与协作者开始工作前，必须阅读 [AGENTS.md](AGENTS.md) 并遵守。
-项目长期记忆在 `memory/MEMORY.md`；每个正式文件旁边都有一份同名 `.log.md` 记录修改人与模型。
+项目长期记忆与当前恢复点在 `memory/MEMORY.md`；每个正式文件旁边都有一份同名 `.log.md` 记录修改模型与原因。
 """
 
-MEMORY_TPL = """# {name} — 项目记忆
-
-> 长期记忆：项目是什么、关键决策、约定与坑。日常改动记在各文件的 `.log.md`，不要写这里。
-> 过时的条目直接删掉，别标记作废——历史在 git 里。
-
-## 项目是什么
-
-（待补充：给谁用、解决什么问题、边界是什么。）
-
-## 关键决策
-
-| 日期 | 决策 | 理由 | 模型 |
-|------|------|------|------|
-| {today} | 采用 `{profile}` 结构预设 | 项目初始化时的判断，后续可改本节与 AGENTS.md 结构表 | {model} |
-
-## 约定与坑
-
-（踩过的坑、必须遵守的隐式约定。没有就留空。）
-"""
+STANDARD_SECTION_NUMS = {"0", "1", "2", "3", "4", "5", "6", "7"}
 
 
 def gitignore_text(untracked: list[str]) -> str:
     head = ""
     if untracked:
         head = "# 临时区不入库（随时可清空）\n" + "".join(f"{d}/\n" for d in untracked)
-    return head + """# 操作系统垃圾
+    return head + """# 本地可恢复回收暂存区
+_trash/
+# 密钥与凭据（严禁入库）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# 操作系统垃圾
 Thumbs.db
 desktop.ini
 .DS_Store
@@ -149,28 +153,52 @@ build/
 """
 
 
-# 这些目录默认视为临时区（入库=否，并写进 .gitignore）
-UNTRACKED_DIRS = {"tmp", "temp", "inbox"}
+def ensure_gitignore(root: Path, untracked: list[str], force: bool) -> str:
+    """新建或幂等补齐关键安全忽略项（.env / *.pem / *.key / _trash/ / 声明的临时区）。"""
+    gi = root / ".gitignore"
+    if not gi.exists() or force:
+        gi.write_text(gitignore_text(untracked), encoding="utf-8", newline="\n")
+        return "created"
+    cur = gi.read_text(encoding="utf-8", errors="replace")
+    existing = {ln.strip() for ln in cur.splitlines()}
+    required = [f"{d}/" for d in untracked] + ["_trash/", ".env", ".env.*", "!.env.example", "*.pem", "*.key"]
+    missing = [pat for pat in required if pat not in existing]
+    if not missing:
+        return "skipped"
+    sep = "" if not cur or cur.endswith("\n") else "\n"
+    addon = f"{sep}\n# project-init safety\n" + "\n".join(missing) + "\n"
+    gi.write_text(cur + addon, encoding="utf-8", newline="\n")
+    return "updated"
+
+
+def install_hook(root: Path, force: bool = False) -> str:
+    """安装或更新 .git/hooks/pre-commit 轻量安全门禁；不覆盖非本工具管理的自定义 hook。"""
+    git_dir = root / ".git"
+    if not git_dir.is_dir():
+        return "no-git"
+    hooks_dir = git_dir / "hooks"
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    hook = hooks_dir / "pre-commit"
+    if hook.exists():
+        cur = hook.read_text(encoding="utf-8", errors="replace")
+        if HOOK_MARKER not in cur and not force:
+            return "preserved-custom"
+        if cur == PRE_COMMIT_HOOK:
+            return "up-to-date"
+        status = "updated"
+    else:
+        status = "installed"
+    hook.write_bytes(PRE_COMMIT_HOOK.encode("utf-8"))
+    try:
+        mode = hook.stat().st_mode
+        os.chmod(hook, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    except OSError:
+        pass
+    return status
 
 
 def parse_structure_rows(text: str) -> list[tuple[str, str, str]] | None:
-    """从 AGENTS.md 的 structure 区块解析结构表；无该区块返回 None（1.x 老规范）。"""
-    m = re.search(r"<!--\s*structure:begin\s*-->(.*?)<!--\s*structure:end\s*-->", text, re.S)
-    if not m:
-        return None
-    rows: list[tuple[str, str, str]] = []
-    for line in m.group(1).splitlines():
-        s = line.strip()
-        if not s.startswith("|"):
-            continue
-        cells = [c.strip() for c in s.strip("|").split("|")]
-        if len(cells) < 3 or all(re.fullmatch(r":?-{2,}:?", c) for c in cells):
-            continue
-        path = cells[0].strip("`").strip()
-        if not path or path in ("路径", "位置"):
-            continue
-        rows.append((path, cells[1], cells[2]))
-    return rows
+    return parse_structure(text)
 
 
 def render_template(project_name: str, ptype: str, stack: str,
@@ -188,19 +216,26 @@ def render_template(project_name: str, ptype: str, stack: str,
                .replace("{{SOFTWARE_SECTION}}", software_section))
 
 
-def run_git(repo: Path, *args: str, author: str | None = None) -> tuple[int, str]:
-    cmd = ["git"] + ([f"-c", f"user.name={author}"] if author else []) + list(args)
-    p = subprocess.run(cmd, cwd=repo, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
-    return p.returncode, (p.stdout + p.stderr).strip()
-
-
-def iter_entries(base: Path):
-    """遍历目录产出文件（跳过 SKIP_DIRS 与隐藏目录）。"""
-    for dirpath, dirnames, filenames in os.walk(base):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
-        for fn in filenames:
-            yield Path(dirpath) / fn
+def extract_custom_sections(text: str) -> list[tuple[str, str]]:
+    """提取原 AGENTS.md 中除标准 0..7 节以外的项目自定义 `## ` 章节，升级时予以保留。"""
+    lines = text.splitlines()
+    starts: list[tuple[int, str]] = []
+    for idx, ln in enumerate(lines):
+        if ln.startswith("## "):
+            starts.append((idx, ln[3:].strip()))
+    custom: list[tuple[str, str]] = []
+    for k, (st, heading) in enumerate(starts):
+        end = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
+        m_num = re.match(r"^(\d+)\b", heading)
+        if m_num and m_num.group(1) in STANDARD_SECTION_NUMS:
+            continue
+        body_lines = lines[st:end]
+        # 去掉末尾的全局分隔线与页脚声明（新模板自带）
+        while body_lines and (body_lines[-1].strip() in ("", "---") or body_lines[-1].strip().startswith("*本规范由")):
+            body_lines.pop()
+        if body_lines:
+            custom.append((heading, "\n".join(body_lines)))
+    return custom
 
 
 def adopt_plan(root: Path, rows: list[tuple[str, str, str]]) -> list[dict]:
@@ -257,14 +292,12 @@ def apply_plan(root: Path, plan: list[dict]) -> tuple[list[str], list[str]]:
     return actions, problems
 
 
-def print_adopt_report(root: Path, plan: list[dict], applied: bool) -> None:
+def print_adopt_report(root: Path, plan: list[dict], applied: bool) -> tuple[list[str], list[str]]:
     print("\n=== 接管分析 ===")
-    n = 0
     for it in plan:
         label = "需人工判断" if it["dest"] == "?" else f"建议 {it['dest']}"
         print(f"  {label:12s} {it['path']:42s} {it['reason']}")
-        n += 1
-    if n == 0:
+    if not plan:
         print("  未发现需要迁移的散落文件")
     if applied:
         actions, problems = apply_plan(root, plan)
@@ -273,15 +306,20 @@ def print_adopt_report(root: Path, plan: list[dict], applied: bool) -> None:
             print("  " + a)
         for p in problems:
             print("  [跳过] " + p)
-        print("提醒: 移动后 git add -A 提交，并在当日日志记一笔迁移。")
-    else:
-        print("\n以上仅为建议，未移动任何文件。确认后加 --apply 执行（只动结构表声明过的目录，「需人工判断」项不动）。")
+        print("提醒: 移动后先 git status 核对，显式指定路径提交（禁止 git add -A），并在当日日志记一笔迁移。")
+        return actions, problems
+    print("\n以上仅为建议，未移动任何文件。确认后加 --apply 执行（只动结构表声明过的目录，「需人工判断」项不动）。")
+    return [], []
 
 
-def do_upgrade(root: Path, model: str) -> int:
+def do_upgrade(root: Path, as_json: bool = False) -> int:
     agents = root / "AGENTS.md"
     if not agents.exists():
-        print(f"[升级] {root} 下没有 AGENTS.md，无规范可升级（如需初始化请去掉 --upgrade）")
+        msg = f"{root} 下没有 AGENTS.md，无规范可升级（如需初始化请去掉 --upgrade）"
+        if as_json:
+            print(json.dumps({"ok": False, "error": msg}, ensure_ascii=False, indent=2))
+        else:
+            print(f"[升级] {msg}")
         return 1
     cur = agents.read_text(encoding="utf-8", errors="replace")
 
@@ -308,39 +346,72 @@ def do_upgrade(root: Path, model: str) -> int:
         ptype = "软件" if any(p.startswith(("code/", "src/")) for p, _, _ in rows) else "文档"
 
     new = render_template(name, ptype, stack, rows)
+    custom_sections = extract_custom_sections(cur)
+    if custom_sections:
+        extra_blob = "\n\n".join(body for _, body in custom_sections)
+        footer_idx = new.rfind("\n---\n")
+        if footer_idx >= 0:
+            new = new[:footer_idx] + "\n\n" + extra_blob + new[footer_idx:]
+        else:
+            new = new.rstrip() + "\n\n" + extra_blob + "\n"
+
     if cur == new:
-        print(f"[升级] 已是最新规范版本 {VERSION}，无需操作")
+        if as_json:
+            print(json.dumps({
+                "ok": True, "status": "up-to-date",
+                "current_version": curver, "target_version": VERSION,
+            }, ensure_ascii=False, indent=2))
+        else:
+            print(f"[升级] 已是最新规范版本 {VERSION}，无需操作")
         return 0
 
-    diff = list(difflib.unified_diff(cur.splitlines(), new.splitlines(),
-                                     fromfile=f"AGENTS.md（当前 {curver}）",
-                                     tofile=f"AGENTS.md（新模板 {VERSION}）", lineterm=""))
-    print("\n".join(diff[:200]))
-    # 临时区只在结构表登记了 tmp/ 时才用项目内目录，否则落系统临时目录，
-    # 避免给声明为 minimal 的项目凭空造出未登记目录
+    diff = list(difflib.unified_diff(
+        cur.splitlines(), new.splitlines(),
+        fromfile=f"AGENTS.md（当前 {curver}）",
+        tofile=f"AGENTS.md（新模板 {VERSION}）", lineterm="",
+    ))
     tmp_declared = any(p.rstrip("/") == "tmp" for p, _, _ in rows)
     if tmp_declared:
         out = root / "tmp" / "AGENTS.new.md"
     else:
         out = Path(tempfile.gettempdir()) / f"{root.name}-AGENTS.new.md"
     out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(new, encoding="utf-8", newline="\n")
+
+    if as_json:
+        print(json.dumps({
+            "ok": True,
+            "status": "diff-generated",
+            "current_version": curver,
+            "target_version": VERSION,
+            "output_path": str(out),
+            "preserved_custom_sections": [h for h, _ in custom_sections],
+            "diff_lines": len(diff),
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    print("\n".join(diff[:200]))
     if len(diff) > 200:
         print(f"…（diff 共 {len(diff)} 行，已截断，完整新模板见 {out}）")
-    out.write_text(new, encoding="utf-8", newline="\n")
     print(f"\n[升级] 当前版本 {curver} → 新模板 {VERSION}")
+    if custom_sections:
+        print(f"[升级] 已自动保留 {len(custom_sections)} 个项目自定义章节: "
+              + ", ".join(h for h, _ in custom_sections))
     print(f"[升级] 新模板已写入 {out}；逐段核对后手动合并到 AGENTS.md"
-          f"（规范文件修改须经所有者确认），合并后删除该临时文件并提交。")
+          "（规范文件修改须经所有者确认），合并后清理该临时文件并提交。")
     if curver != "未知" and not curver.startswith(VERSION[:2]):
-        print("[升级] 要点：结构表取代固定的 docs/code/tmp；新增 memory/MEMORY.md 项目记忆；"
-              "每个正式文件必须配同名 .log.md 且条目带「模型：」；agent 入口改为按需自建。"
-              "合并后用 check_project.py --fix 补建缺失的日志与记忆文件。")
+        print("[升级] 要点：结构表取代固定目录；新增 memory/MEMORY.md（含恢复点）；"
+              "每个正式文件须配 .log.md 且条目带非空「模型：」；支持 pre-commit 安全门禁与 checkpoint 检查点。"
+              "合并后可用 check_project.py --fix 补建缺失文件，用 init_project.py --install-hook 安装安全门禁。")
     return 0
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description="项目初始化/接管/升级：立底线（git + 规范 + 记忆日志），结构按 profile 声明")
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="项目初始化/接管/升级：立底线（git + 安全门禁 + 规范 + 三层留痕 + 恢复点）")
+    ap.add_argument("-v", "--version", action="version", version=f"project-init {VERSION}")
     ap.add_argument("target", nargs="?", default=".", help="目标项目目录，默认当前目录")
-    ap.add_argument("--profile", default=None, choices=sorted(PROFILES), help="结构预设（默认 minimal；--adopt 时默认 software）")
+    ap.add_argument("--profile", default=None, choices=sorted(PROFILES),
+                    help="结构预设（默认 minimal；--adopt 时默认 software）")
     ap.add_argument("--dirs", action="append", default=[], metavar="NAME[:用途]",
                     help="追加自定义顶层目录，可反复给，如 --dirs 'assets:图片素材'")
     ap.add_argument("--type", dest="ptype", default=None, help="项目类型：软件 | 文档 | 混合")
@@ -352,23 +423,44 @@ def main() -> int:
     ap.add_argument("--adopt", action="store_true", help="接管已有项目：补底线并输出迁移建议")
     ap.add_argument("--apply", action="store_true", help="与 --adopt 连用：执行无争议的文件移动")
     ap.add_argument("--upgrade", action="store_true", help="比对规范模板版本，生成 diff 与新模板")
-    ap.add_argument("--force", action="store_true", help="覆盖已存在的规范文件")
+    ap.add_argument("--install-hook", action="store_true", help="仅安装或刷新 .git/hooks/pre-commit 安全门禁")
+    ap.add_argument("--no-hook", action="store_true", help="初始化/接管时跳过 pre-commit 安全门禁安装")
+    ap.add_argument("--force", action="store_true", help="覆盖已存在的规范文件或自定义 hook")
     ap.add_argument("--no-git", action="store_true", help="跳过 git 初始化（违反底线，仅极特殊场景）")
-    args = ap.parse_args()
+    ap.add_argument("--json", action="store_true", help="以 JSON 格式输出结果")
+    args = ap.parse_args(argv)
 
     root = Path(args.target).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
+
+    if args.install_hook:
+        status = install_hook(root, force=args.force)
+        if args.json:
+            print(json.dumps({"ok": status != "no-git", "root": str(root), "hook": status},
+                             ensure_ascii=False, indent=2))
+        else:
+            print(f"[hook] {root}: {status}")
+        return 0 if status != "no-git" else 1
+
     if args.upgrade:
-        return do_upgrade(root, args.model or "")
+        return do_upgrade(root, as_json=args.json)
+
+    quiet = args.json
+
+    def info(msg: str) -> None:
+        if not quiet:
+            print(msg)
 
     profile = args.profile or ("software" if args.adopt else "minimal")
     preset = PROFILES[profile]
     rows: list[tuple[str, str, str]] = [MEMORY_ROW] + list(preset["dirs"])
+    existing_dir_keys = {p.rstrip("/") for p, _, _ in rows}
     for spec in args.dirs:
         nm, _, purpose = spec.partition(":")
         nm = nm.strip().rstrip("/")
-        if not nm:
+        if not nm or nm in existing_dir_keys:
             continue
+        existing_dir_keys.add(nm)
         tracked = "否" if nm in UNTRACKED_DIRS else "是"
         rows.append((nm + "/", purpose.strip() or "（待补充职责）", tracked))
     dirs = [p.rstrip("/") for p, _, _ in rows if p.endswith("/")]
@@ -383,6 +475,7 @@ def main() -> int:
     stamp = now.strftime("%Y-%m-%d %H:%M")
     who = model or "未声明（初始化脚本未收到 --model）"
     created: list[str] = []
+    created_paths: list[str] = []
     skipped: list[str] = []
     had_preexisting = any(root.iterdir())
 
@@ -394,57 +487,76 @@ def main() -> int:
         else:
             f.write_text(content, encoding="utf-8", newline="\n")
             created.append(label)
+            created_paths.append(rel)
         if not log_purpose:
             return
         lg = f.parent / (f.stem + ".log.md")
         if lg.exists():
             return
-        lg.write_text(f"## {stamp} — 创建\n- 模型：{who}\n- 摘要：{log_purpose}\n- 原因：项目初始化\n",
-                      encoding="utf-8", newline="\n")
-        created.append(lg.relative_to(root).as_posix())
+        lg.write_text(
+            f"## {stamp} — 创建\n- 模型：{who}\n- 摘要：{log_purpose}\n- 原因：项目初始化\n",
+            encoding="utf-8", newline="\n",
+        )
+        lg_rel = lg.relative_to(root).as_posix()
+        created.append(lg_rel)
+        created_paths.append(lg_rel)
 
     # 1) 底线：git
     new_repo = False
     if args.no_git:
-        print("[git] 已按 --no-git 跳过——这违反规范底线，仅限极特殊场景")
+        info("[git] 已按 --no-git 跳过——这违反规范底线，仅限极特殊场景")
     elif (root / ".git").exists():
-        print("[git] 已是 git 仓库，跳过 init")
+        info("[git] 已是 git 仓库，跳过 init")
     else:
         rc, out = run_git(root, "init", "-b", "main")
         if rc != 0:
             rc, out = run_git(root, "init")
-        print(f"[git] init: {out.splitlines()[0] if out else 'done'}")
+        info(f"[git] init: {out.splitlines()[0] if out else 'done'}")
         new_repo = True
 
-    # 2) 结构目录（按声明建，不硬塞）
+    # 1.5) 机械安全门禁：pre-commit hook
+    hook_status = "skipped"
+    if not args.no_git and not args.no_hook:
+        hook_status = install_hook(root, force=args.force)
+        info(f"[hook] pre-commit 安全门禁: {hook_status}")
+
+    # 2) 结构目录
     for d in dirs:
         (root / d).mkdir(exist_ok=True)
     if "docs" in dirs:
         (root / "docs" / "assets").mkdir(exist_ok=True)
         write("docs/assets/.gitkeep", "", "docs/assets/")
+        write("docs/.gitkeep", "", "docs/")
     if "code" in dirs:
         write("code/.gitkeep", "", "code/")
-    if "docs" in dirs:
-        write("docs/.gitkeep", "", "docs/")
-    print(f"[目录] {', '.join(d + '/' for d in dirs)} 就绪（profile={profile}）")
+    info(f"[目录] {', '.join(d + '/' for d in dirs)} 就绪（profile={profile}）")
 
-    # 3) .gitignore
-    write(".gitignore", gitignore_text(untracked_dirs), ".gitignore")
+    # 3) .gitignore（新建或幂等补齐安全忽略项）
+    gi_status = ensure_gitignore(root, untracked_dirs, force=args.force)
+    if gi_status in ("created", "updated"):
+        created.append(".gitignore" + ("（补齐安全忽略项）" if gi_status == "updated" else ""))
+        created_paths.append(".gitignore")
+    else:
+        skipped.append(".gitignore")
 
     # 4) AGENTS.md —— 唯一规范来源
     write("AGENTS.md", render_template(project_name, ptype, stack, rows), "AGENTS.md")
 
-    # 5) 底线：项目长期记忆 + 项目日日志
-    write("memory/MEMORY.md",
-          MEMORY_TPL.format(name=project_name, today=today, profile=profile, model=model or "未声明"),
-          "memory/MEMORY.md")
-    write(f"memory/{today}.md",
-          f"## {stamp} — 项目初始化\n"
-          f"- 模型：{who}\n"
-          f"- 摘要：建立 git 仓库、AGENTS.md（v{VERSION}）、项目记忆与日日志；结构 profile={profile}"
-          f"（{', '.join(d + '/' for d in dirs) or '仅根目录'}）\n"
-          f"- 原因：项目初始化\n",
-          f"memory/{today}.md")
+    # 5) 底线：项目长期记忆（含恢复点）+ 项目日日志
+    write(
+        "memory/MEMORY.md",
+        MEMORY_TPL.format(name=project_name, today=today, profile=profile, model=model or "未声明"),
+        "memory/MEMORY.md",
+    )
+    write(
+        f"memory/{today}.md",
+        f"## {stamp} — 项目初始化\n"
+        f"- 模型：{who}\n"
+        f"- 摘要：建立 git 仓库、pre-commit 安全门禁（{hook_status}）、AGENTS.md（v{VERSION}）、"
+        f"项目记忆与日日志；结构 profile={profile}（{', '.join(d + '/' for d in dirs) or '仅根目录'}）\n"
+        f"- 原因：项目初始化\n",
+        f"memory/{today}.md",
+    )
 
     # 6) 程序项目脚手架（仅 software 预设）；正式文件一律配同名 .log.md
     if profile == "software":
@@ -452,24 +564,26 @@ def main() -> int:
             tpl = SOFTWARE_TPL_DIR / nm
             content = tpl.read_text(encoding="utf-8") if tpl.exists() else \
                 f"# {nm}\n\n（模板缺失，请补全 skill 的 assets/software/{nm}）\n"
-            purpose = {"PRD.md": "产品需求文档：做什么、为什么做",
-                       "Design.md": "设计文档：整体怎么做",
-                       "TDD.md": "技术设计文档：选型、架构、测试策略",
-                       "开发进度.md": "开发进度台账：功能状态、缺陷记录、审核结论"}.get(nm, "顶层文档")
+            purpose = {
+                "PRD.md": "产品需求文档：做什么、为什么做",
+                "Design.md": "设计文档：整体怎么做",
+                "TDD.md": "技术设计文档：选型、架构、测试策略",
+                "开发进度.md": "开发进度台账：功能状态、缺陷记录、审核结论",
+            }.get(nm, "顶层文档")
             write(f"docs/{nm}", content, f"docs/{nm}", log_purpose=purpose)
         (root / "docs" / "features").mkdir(exist_ok=True)
         write("docs/features/.gitkeep", "", "docs/features/")
-        print("[软件] docs/ 顶层文档（PRD/Design/TDD/开发进度）与 features/ 就绪（均已配 .log.md）")
+        info("[软件] docs/ 顶层文档（PRD/Design/TDD/开发进度）与 features/ 就绪（均已配 .log.md）")
 
-    # 7) agent 入口：默认一个都不建，交给各 agent 首次进入时自建
+    # 7) agent 入口：默认按需自建
     sel = args.agents.strip().lower()
     if sel == "none":
-        print("[入口] 未预建 agent 入口文件（按需自建，对照表见 AGENTS.md 第 7 节）")
+        info("[入口] 未预建 agent 入口文件（按需自建，对照表见 AGENTS.md 第 7 节）")
     else:
         chosen = list(ADAPTERS) if sel == "all" else [a.strip() for a in sel.split(",") if a.strip()]
         unknown = [a for a in chosen if a not in ADAPTERS]
         if unknown:
-            print(f"[警告] 未知的 agent: {', '.join(unknown)}（可选: {', '.join(ADAPTERS)}）")
+            info(f"[警告] 未知的 agent: {', '.join(unknown)}（可选: {', '.join(ADAPTERS)}）")
         for a in chosen:
             if a in ADAPTERS:
                 write(ADAPTERS[a]["path"], ADAPTERS[a]["body"], a)
@@ -477,7 +591,7 @@ def main() -> int:
     # 8) README
     write("README.md", README_TPL.format(name=project_name), "README.md")
 
-    # 8.5) 空的自定义目录补 .gitkeep，否则 git 不跟踪、结构表声明了却看不见
+    # 8.5) 空的入库自定义目录补 .gitkeep
     for p, _, t in rows:
         if not p.endswith("/") or t != "是":
             continue
@@ -485,26 +599,73 @@ def main() -> int:
         if base.is_dir() and not any(base.iterdir()):
             write(f"{p.rstrip('/')}/.gitkeep", "", p)
 
-    # 9) 接管分析（不自动提交用户已有文件）
+    # 9) 接管分析
     if args.adopt:
-        print_adopt_report(root, adopt_plan(root, rows), args.apply)
+        plan = adopt_plan(root, rows)
+        if args.json:
+            moved, problems = apply_plan(root, plan) if args.apply else ([], [])
+            print(json.dumps({
+                "ok": True,
+                "mode": "adopt",
+                "project": project_name,
+                "type": ptype,
+                "profile": profile,
+                "version": VERSION,
+                "root": str(root),
+                "hook": hook_status,
+                "created": created,
+                "skipped": skipped,
+                "adopt_plan": plan,
+                "applied": bool(args.apply),
+                "moved": moved,
+                "problems": problems,
+            }, ensure_ascii=False, indent=2))
+            return 0
+        print_adopt_report(root, plan, args.apply)
         return 0
 
-    # 10) 首次提交（署名用模型名，不写进仓库配置；接管有存量文件时不自动提交）
+    # 10) 首次提交（显式路径添加，绝不 git add -A；临时用模型名署名）
+    git_commit = "skipped"
     if new_repo:
         _, uname = run_git(root, "config", "user.name")
         _, mail = run_git(root, "config", "user.email")
         if had_preexisting:
-            print("[git] 目录原有文件，跳过自动首提（迁移确认后一并提交）")
-        elif not (uname.strip() and mail.strip()):
-            print("[git] 未配置 user.email，跳过首次提交（配置后手动 git add -A && git commit）")
+            git_commit = "skipped-preexisting"
+            info("[git] 目录原有文件，跳过自动首提（迁移确认后显式路径提交）")
+        elif not mail.strip() or not (uname.strip() or model):
+            git_commit = "skipped-no-identity"
+            info("[git] 未配置 user.email（或缺少 user.name/--model），跳过首次提交")
         else:
-            run_git(root, "add", "-A")
-            rc, out = run_git(root, "commit", "-m", "chore: 项目初始化（git + 规范 + 项目记忆与日志）",
-                              author=model or None)
-            print(f"[git] 首次提交: {'完成' if rc == 0 else '失败：' + out.splitlines()[0]}")
+            unique_paths = list(dict.fromkeys(created_paths))
+            rc_add, out_add = run_git(root, "add", "--", *unique_paths)
+            if rc_add != 0:
+                git_commit = f"add-failed: {out_add}"
+                info(f"[git] 暂存失败: {out_add}")
+            else:
+                rc, out = run_git(
+                    root, "commit", "-m", "chore: 项目初始化（git + 规范 + 安全门禁 + 三层留痕）",
+                    author=model or None,
+                )
+                git_commit = "ok" if rc == 0 else f"failed: {out.splitlines()[0] if out else rc}"
+                info(f"[git] 首次提交: {'完成' if rc == 0 else '失败：' + (out.splitlines()[0] if out else str(rc))}")
 
-    # 11) 汇总
+    if args.json:
+        print(json.dumps({
+            "ok": True,
+            "mode": "init",
+            "project": project_name,
+            "type": ptype,
+            "profile": profile,
+            "version": VERSION,
+            "root": str(root),
+            "hook": hook_status,
+            "git_commit": git_commit,
+            "created": created,
+            "skipped": skipped,
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    # 11) 汇总与下一步衔接
     print("\n=== 初始化完成 ===")
     print(f"项目: {project_name}    类型: {ptype}    profile: {profile}    规范版本: {VERSION}")
     print(f"目录: {root}")
@@ -513,8 +674,9 @@ def main() -> int:
     if skipped:
         print("已存在而跳过（--force 可覆盖）: " + ", ".join(skipped))
     if not model:
-        print("提醒: 未传 --model，日志条目记为「未声明」。开工时把模型官方名补进 .log.md 条目。")
-    print("提示: 本会话后续工作请遵守项目内 AGENTS.md；可用 check_project.py 做规范巡检。")
+        print("提醒: 未传 --model，日志条目记为「未声明」。开工时把模型官方名补进日志条目。")
+    print("下一步: 1) 用 project-review 跑一次基线审查并把起始分记入当日日日志；"
+          "2) 重大改动前用 checkpoint.py save 留检查点；3) 收工前跑 check_project.py 确认 0 错误。")
     return 0
 
 

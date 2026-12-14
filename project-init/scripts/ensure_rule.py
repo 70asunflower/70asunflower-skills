@@ -12,15 +12,17 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8")
-except Exception:
-    pass
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 
-SKILL_DIR = Path(__file__).resolve().parent.parent
+from _common import SKILL_DIR, ensure_utf8_stdio
+
+ensure_utf8_stdio()
 RULE_SRC = SKILL_DIR / "assets" / "global-rule.md"
 
 BEGIN = "<!-- BEGIN project-init-rule -->"
@@ -40,6 +42,7 @@ def targets() -> list[tuple[str, Path]]:
         ("dsh", HOME / ".dsh", "AGENTS.md"),
         ("qoder", HOME / ".qoder-cn", "AGENTS.md"),
         ("qoder-intl", HOME / ".qoder", "AGENTS.md"),
+        ("doubao", HOME / ".agents", "AGENTS.md"),
     ]
     for name, base, fn in cands:
         if base.is_dir():
@@ -65,23 +68,30 @@ def rule_block() -> str:
 
 
 def current_block(text: str) -> str | None:
-    i, j = text.find(BEGIN), text.find(END)
-    if i < 0 or j < 0:
+    i = text.find(BEGIN)
+    if i < 0:
+        return None
+    j = text.find(END, i + len(BEGIN))
+    if j < 0:
         return None
     return text[i:j + len(END)] + "\n"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="把新建项目规则写进各 agent 全局记忆（幂等）")
     ap.add_argument("--apply", action="store_true", help="实际写入（默认只检查）")
     ap.add_argument("--only", default="", help="只处理指定 agent，逗号分隔")
-    args = ap.parse_args()
+    ap.add_argument("--json", action="store_true", help="以 JSON 格式输出结果")
+    args = ap.parse_args(argv)
 
     block = rule_block()
     want = {a.strip() for a in args.only.split(",") if a.strip()}
     rows = [(n, p) for n, p in targets() if not want or n in want]
     if not rows:
-        print("[错误] 没找到任何 agent 全局文件（--only 过滤后为空）")
+        if args.json:
+            print(json.dumps({"ok": False, "error": "没找到任何 agent 全局文件"}, ensure_ascii=False, indent=2))
+        else:
+            print("[错误] 没找到任何 agent 全局文件（--only 过滤后为空）")
         return 1
 
     added, updated, ok = [], [], []
@@ -95,7 +105,9 @@ def main() -> int:
             (updated if cur is not None else added).append(name)
             continue
         if cur is not None:
-            new = text[:text.find(BEGIN)] + block + text[text.find(END) + len(END):].lstrip("\n")
+            i = text.find(BEGIN)
+            j = text.find(END, i + len(BEGIN))
+            new = text[:i] + block + text[j + len(END):].lstrip("\n")
             action = "刷新"
         else:
             sep = "" if not text else ("\n" if text.endswith("\n") else "\n\n")
@@ -103,8 +115,19 @@ def main() -> int:
             action = "写入"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(new, encoding="utf-8", newline="\n")
-        print(f"  [{action}] {name}: {path}")
+        if not args.json:
+            print(f"  [{action}] {name}: {path}")
         (updated if cur is not None else added).append(name)
+
+    if args.json:
+        print(json.dumps({
+            "ok": True,
+            "applied": bool(args.apply),
+            "added": added,
+            "updated": updated,
+            "up_to_date": ok,
+        }, ensure_ascii=False, indent=2))
+        return 0
 
     if args.apply:
         print(f"\n完成：新写入 {len(added)} 个、刷新 {len(updated)} 个、已是最新 {len(ok)} 个")

@@ -27,12 +27,31 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8")
-except Exception:
-    pass
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 
-SKILL_DIR = Path(__file__).resolve().parent.parent
+from _common import (
+    CODE_EXTS,
+    LOG_DATE,
+    MEMORY_TPL,
+    ORIGINAL_EXTS,
+    SKILL_DIR,
+    SKIP_DIRS,
+    VERSION,
+    ensure_utf8_stdio,
+    find_companion_log,
+    in_releases,
+    is_code_dir,
+    is_log_exempt,
+    is_review_report,
+    iter_entries,
+    parse_header,
+    parse_structure,
+    run_git,
+)
+
+ensure_utf8_stdio()
 SOFTWARE_TPL_DIR = SKILL_DIR / "assets" / "software"
 
 # 根目录默认放行的条目（其余须在结构表里登记，或写进 .allowed_root）
@@ -47,14 +66,19 @@ ALLOWED_ROOT = {
     "poetry.lock", "Pipfile", "Pipfile.lock", "environment.yml", "MANIFEST.in",
 }
 
-SKIP_DIRS = {"node_modules", ".venv", "venv", "__pycache__", "dist", "build",
-             ".git", ".idea", ".vscode", ".cursor", ".junie", ".github"}
-
-# 文件名版本副本模式
-VERSIONISH = re.compile(
+# 文件名版本副本模式：文档区严格拦截，代码区仅拦截明确的备份/副本后缀（避免误伤 api_v2.py / deep_copy.py / new_user.py）
+VERSIONISH_DOC = re.compile(
     r"(?:^|[_\-\s.(])(?:v\d+|final|draft\d*|old|new|copy|bak|backup|副本|备份|草稿|定稿\d*|最终版|最终|新版|旧版|修改版)(?:$|[_\-\s.()\d])",
     re.I,
 )
+VERSIONISH_CODE = re.compile(
+    r"(?:^|[_\-\s.(])(?:bak|backup|副本|备份|草稿|定稿\d*|最终版|最终|修改版)(?:$|[_\-\s.()\d])",
+    re.I,
+)
+VERSIONISH = VERSIONISH_DOC
+
+# 占位残留（AGENTS.md 第 4 节第 5 条禁止项）
+PLACEHOLDER_CONTENT = ["lorem ipsum", "此处省略", "待补充完整"]
 
 # 对话腔与 AI 声明（E 级）
 AI_PHRASES_E = [
@@ -83,13 +107,6 @@ EMOJI_RANGES = ((0x1F000, 0x1FAFF), (0x2600, 0x27BF), (0x2B00, 0x2BFF),
 
 COMMENT_PREFIXES = ("#", "//", "/*", "*", "--")
 
-CODE_EXTS = {".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".c", ".h", ".cpp", ".hpp", ".cc",
-             ".cs", ".go", ".rs", ".rb", ".php", ".swift", ".kt", ".scala", ".lua", ".r",
-             ".sh", ".ps1", ".bat", ".sql", ".ipynb", ".vue", ".dart", ".m"}
-
-# 原件与媒体附件：抓下来的快照，不可编辑，不单独配日志（来源与抓取时间记在引用它的正文条目里）
-ORIGINAL_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg",
-                 ".mp4", ".mov", ".mkv", ".mp3", ".wav", ".m4a", ".zip", ".7z", ".tar", ".gz"}
 REQUIRED_SW_DOCS = ("PRD.md", "Design.md", "TDD.md", "开发进度.md")
 PROGRESS_TODO = {"", "—", "-", "待办"}
 KNOWN_STATUS = {"待办", "开发中", "待测试", "测试通过", "已审核"}
@@ -99,7 +116,6 @@ DUPLICATE_NAME = re.compile(r"[（(]\s*\d+\s*[)）]")
 DATE_IN_NAME = re.compile(r"(?:\d{8}|\d{4}[-_.年]\d{1,2}[-_.月]?\d{1,2})")
 BAD_NAME_CHARS = set(' #%"&{}<>*?:"|~!@^+=;,\'')
 
-LOG_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})\.md$")
 LOG_STALE_DAYS = 14
 
 findings: list[dict] = []
@@ -114,53 +130,16 @@ def is_emoji(ch: str) -> bool:
     return any(lo <= cp <= hi for lo, hi in EMOJI_RANGES)
 
 
-def iter_entries(base: Path):
-    for dirpath, dirnames, filenames in os.walk(base):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
-        for fn in filenames:
-            yield Path(dirpath) / fn
-
-
-def run_git(repo: Path, *args: str) -> tuple[int, str]:
-    p = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=repo,
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return p.returncode, (p.stdout + p.stderr).strip()
-
-
-# ---------- AGENTS.md 解析 ----------
-
-def parse_header(text: str) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for key in ("项目名称", "项目类型", "技术栈", "规范版本"):
-        m = re.search(rf"^-\s*{key}[：:]\s*(.+)$", text, re.M)
-        if m:
-            out[key] = m.group(1).strip()
-    return out
-
-
-def parse_structure(text: str) -> list[tuple[str, str, str]] | None:
-    """解析 structure 区块的结构表；返回 [(路径, 职责, 入库)]，无区块返回 None。"""
-    m = re.search(r"<!--\s*structure:begin\s*-->(.*?)<!--\s*structure:end\s*-->", text, re.S)
-    if not m:
-        return None
-    rows: list[tuple[str, str, str]] = []
-    for line in m.group(1).splitlines():
-        s = line.strip()
-        if not s.startswith("|"):
-            continue
-        cells = [c.strip() for c in s.strip("|").split("|")]
-        if len(cells) < 3 or all(re.fullmatch(r":?-{2,}:?", c) for c in cells):
-            continue
-        path = cells[0].strip("`").strip()
-        if not path or path in ("路径", "位置"):
-            continue
-        rows.append((path, cells[1], cells[2]))
-    return rows
+def is_versionish(f: Path, root: Path) -> bool:
+    pat = VERSIONISH_CODE if is_code_dir(f.parent, root) else VERSIONISH_DOC
+    return bool(pat.search(f.name))
 
 
 # ---------- 各检查项 ----------
 
-def scan_markdown(path: Path, rel: str) -> None:
+def scan_markdown(path: Path, rel: str, root: Path | None = None) -> None:
+    if root is not None and is_review_report(path, root):
+        return
     try:
         raw = path.read_bytes()
     except OSError as e:
@@ -172,12 +151,17 @@ def scan_markdown(path: Path, rel: str) -> None:
         add("W", "非UTF-8编码", rel, 0, "中文短语匹配会失效，建议转存为 UTF-8")
         return
     text = raw.decode("utf-8", errors="replace")
-    in_fence = False
+    fence_char = ""
     for i, ln in enumerate(text.splitlines(), 1):
-        if ln.strip().startswith("```"):
-            in_fence = not in_fence
+        stripped = ln.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            ch = stripped[:3]
+            if not fence_char:
+                fence_char = ch
+            elif fence_char == ch:
+                fence_char = ""
             continue
-        if in_fence:
+        if fence_char:
             continue
         clean = re.sub(r"`[^`]*`", " ", ln)
         if CHANGELOG_HEADING.match(clean.strip()):
@@ -189,6 +173,10 @@ def scan_markdown(path: Path, rel: str) -> None:
         for p in AI_PHRASES_W:
             if p in clean:
                 add("W", "AI词汇(需复核)", rel, i, f"命中「{p}」")
+        low = clean.lower()
+        for ph in PLACEHOLDER_CONTENT:
+            if ph in low:
+                add("E", "占位残留", rel, i, f"命中「{ph}」")
         hits = sorted({ch for ch in clean if is_emoji(ch)})
         if hits:
             add("E", "emoji", rel, i, "字符: " + " ".join(hits))
@@ -211,14 +199,15 @@ def check_one_name(f: Path, root: Path) -> None:
         add("W", "命名不规范", rel, 0, "正式文件名含日期，时效应交给 git 与 .log.md；若日期属内容本身需在日志说明")
 
 
-def naming_hard_issue(f: Path) -> str | None:
+def naming_hard_issue(f: Path, root: Path | None = None) -> str | None:
     """命名硬伤（副本/占位/特殊字符）；无则返回 None。--fix 据此拒给违规文件补日志。"""
     bad = sorted({ch for ch in f.name if ch in BAD_NAME_CHARS})
     if bad:
         return "含空格/特殊字符 " + " ".join(repr(c) for c in bad)
     if PLACEHOLDER_NAME.match(f.stem):
         return "占位名"
-    if VERSIONISH.search(f.name) or DUPLICATE_NAME.search(f.stem):
+    ver_hit = is_versionish(f, root) if root is not None else bool(VERSIONISH.search(f.name))
+    if ver_hit or DUPLICATE_NAME.search(f.stem):
         return "版本副本"
     return None
 
@@ -234,36 +223,46 @@ def scan_names(root: Path, bases: list[Path], root_files: list[Path]) -> None:
             check_one_name(f, root)
 
 
-def scan_code_comments(root: Path, bases: list[Path]) -> None:
+def _extract_comment_part(ln: str) -> str:
+    s = ln.strip()
+    if s.startswith(COMMENT_PREFIXES):
+        return s
+    # 提取行尾注释（避开 http:// / https://）
+    m = re.search(r"(?:^|\s)(#.*|(?<!:)//.*)$", ln)
+    return m.group(1).strip() if m else ""
+
+
+def scan_code_comments(root: Path, bases: list[Path], extra_files: list[Path] | None = None) -> None:
+    targets: list[Path] = []
     for base in bases:
-        if not base.is_dir():
+        if base.is_dir():
+            targets.extend(f for f in iter_entries(base) if f.suffix.lower() in CODE_EXTS)
+    for f in extra_files or []:
+        if f.is_file() and f.suffix.lower() in CODE_EXTS:
+            targets.append(f)
+    for f in targets:
+        rel = f.relative_to(root).as_posix()
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
             continue
-        for f in iter_entries(base):
-            if f.suffix.lower() not in CODE_EXTS:
+        for i, ln in enumerate(text.splitlines(), 1):
+            comment = _extract_comment_part(ln)
+            if not comment:
                 continue
-            rel = f.relative_to(root).as_posix()
-            try:
-                text = f.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
-            for i, ln in enumerate(text.splitlines(), 1):
-                s = ln.strip()
-                if not s.startswith(COMMENT_PREFIXES):
-                    continue
-                for p in AI_PHRASES_E:
-                    if p in s:
-                        add("E", "注释AI痕迹", rel, i, f"命中「{p}」")
-                hits = sorted({ch for ch in s if is_emoji(ch)})
-                if hits:
-                    add("E", "注释emoji", rel, i, "字符: " + " ".join(hits))
+            for p in AI_PHRASES_E:
+                if p in comment:
+                    add("E", "注释AI痕迹", rel, i, f"命中「{p}」")
+            hits = sorted({ch for ch in comment if is_emoji(ch)})
+            if hits:
+                add("E", "注释emoji", rel, i, "字符: " + " ".join(hits))
 
 
-def in_releases(f: Path, root: Path) -> bool:
-    return "releases" in f.relative_to(root).parts[:-1]
+MODEL_LINE = re.compile(r"^\s*-\s*模型[：:]\s*(.*)$", re.M)
 
 
 def scan_log_file(f: Path, rel: str) -> None:
-    """同名 .log.md：条目非空壳，且每条必须写明「模型：」。"""
+    """同名 .log.md 与项目日日志：条目非空壳，且每条必须写明非空「模型：」。"""
     try:
         lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -275,9 +274,13 @@ def scan_log_file(f: Path, rel: str) -> None:
     for idx, (line_no, _) in enumerate(entries):
         end = entries[idx + 1][0] - 1 if idx + 1 < len(entries) else len(lines)
         block = "\n".join(lines[line_no - 1:end])
-        if "模型：" not in block and "模型:" not in block:
+        m = MODEL_LINE.search(block)
+        if not m or not m.group(1).strip():
             add("E", "日志缺模型", rel, line_no,
-                "每条日志必须写明「模型：<模型官方名>」，否则不知道是谁改的")
+                "每条日志必须写明非空「模型：<模型官方名>」，否则不知道是谁改的")
+        elif m.group(1).strip().startswith("未声明"):
+            add("W", "日志模型未声明", rel, line_no,
+                "日志条目模型为「未声明」，请补填实际使用的模型官方名")
 
 
 def check_memory(root: Path, legacy: bool) -> None:
@@ -370,7 +373,7 @@ def check_progress_consistency(root: Path, docs: Path) -> None:
 
 FEATURE_SKELETON = """# {name}
 
-- 状态：待办
+- 状态：{status}
 - 关联：PRD 需求第 N 项 · 代码位置
 
 ## 1. 功能说明
@@ -388,21 +391,27 @@ FEATURE_SKELETON = """# {name}
 |------|--------|------|------|
 """
 
-MEMORY_STUB = """# 项目记忆
 
-> 长期记忆：项目是什么、关键决策、约定与坑。日常流水账写 `memory/<日期>.md`。
+def _effective_rows(root: Path, text: str) -> tuple[list[tuple[str, str, str]], bool]:
+    rows = parse_structure(text)
+    if rows is not None:
+        return rows, False
+    # 1.x 老规范：按实际存在的经典目录兜底
+    fallback = []
+    for p, tracked in (("docs/", "是"), ("code/", "是"), ("tmp/", "否")):
+        if (root / p.rstrip("/")).is_dir():
+            fallback.append((p, "", tracked))
+    return fallback, True
 
-## 项目是什么
 
-（待补充）
-
-## 关键决策
-
-| 日期 | 决策 | 理由 |
-|------|------|------|
-
-## 约定与坑
-"""
+def _append_or_create_log(lg: Path, entry_text: str) -> None:
+    """严禁覆盖已有日志：存在则追加，不存在则创建。"""
+    if lg.exists():
+        cur = lg.read_text(encoding="utf-8", errors="replace")
+        sep = "" if not cur or cur.endswith("\n") else "\n"
+        lg.write_text(cur + sep + "\n" + entry_text, encoding="utf-8", newline="\n")
+    else:
+        lg.write_text(entry_text, encoding="utf-8", newline="\n")
 
 
 def fix_project(root: Path, model: str, rows: list[tuple[str, str, str]] | None,
@@ -423,11 +432,15 @@ def fix_project(root: Path, model: str, rows: list[tuple[str, str, str]] | None,
             (root / p.rstrip("/")).mkdir(parents=True, exist_ok=True)
             actions.append(f"补建目录 {p}")
 
-    # 2) 项目记忆与当日日志
+    # 2) 项目记忆与当日日志（复用统一 4 列模板）
     mem = root / "memory"
     mem.mkdir(exist_ok=True)
     if not (mem / "MEMORY.md").exists():
-        (mem / "MEMORY.md").write_text(MEMORY_STUB, encoding="utf-8", newline="\n")
+        pname = header.get("项目名称") or root.name
+        (mem / "MEMORY.md").write_text(
+            MEMORY_TPL.format(name=pname, today=today, profile="custom", model=model or "未声明"),
+            encoding="utf-8", newline="\n",
+        )
         actions.append("补建 memory/MEMORY.md")
     log = mem / f"{today}.md"
     if not log.exists():
@@ -437,25 +450,23 @@ def fix_project(root: Path, model: str, rows: list[tuple[str, str, str]] | None,
     # 3) 逐文件日志：给缺日志的正式文件补建（强制项，一律补）
     for p, _, tracked in rows or []:
         base = root / p.rstrip("/")
-        if not p.endswith("/") or tracked != "是" or p.rstrip("/") in ("memory", "tmp"):
+        if not p.endswith("/") or tracked != "是" or p.rstrip("/") in ("memory", "tmp", "temp", "inbox"):
             continue
         if not base.is_dir():
             continue
         for f in iter_entries(base):
-            if f.name.startswith(".") or f.name.endswith(".log.md") or in_releases(f, root):
+            if is_log_exempt(f) or in_releases(f, root):
                 continue
-            if f.suffix.lower() in ORIGINAL_EXTS:
-                continue
-            reason = naming_hard_issue(f)
+            reason = naming_hard_issue(f, root)
             if reason:  # 先改名再补日志，否则会给违规文件洗白
                 actions.append(f"跳过 {f.relative_to(root).as_posix()}（命名违规：{reason}，须先改名）")
                 continue
-            lg = f.parent / (f.stem + ".log.md")
-            if not lg.exists():
+            if find_companion_log(f) is None:
+                lg = f.parent / (f.stem + ".log.md")
                 lg.write_text(entry("建档", f"为 {f.name} 补建日志"), encoding="utf-8", newline="\n")
                 actions.append(f"补建日志 {lg.relative_to(root).as_posix()}")
 
-    # 4) 程序项目：顶层文档与功能文档骨架（一并补日志）
+    # 4) 程序项目：顶层文档与功能文档骨架（日志存在则追加，绝不覆盖）
     docs = root / "docs"
     if "软件" in header.get("项目类型", "") and docs.is_dir():
         for nm in REQUIRED_SW_DOCS:
@@ -464,8 +475,7 @@ def fix_project(root: Path, model: str, rows: list[tuple[str, str, str]] | None,
             tpl = SOFTWARE_TPL_DIR / nm
             content = tpl.read_text(encoding="utf-8") if tpl.exists() else f"# {nm}\n\n（模板缺失）\n"
             (docs / nm).write_text(content, encoding="utf-8", newline="\n")
-            (docs / (Path(nm).stem + ".log.md")).write_text(
-                entry("创建", f"补建顶层文档 {nm}"), encoding="utf-8", newline="\n")
+            _append_or_create_log(docs / (Path(nm).stem + ".log.md"), entry("创建", f"补建顶层文档 {nm}"))
             actions.append(f"补建顶层文档 docs/{nm}（含日志）")
         for row in parse_progress_rows(root, docs):
             if row["status"] in PROGRESS_TODO:
@@ -475,36 +485,39 @@ def fix_project(root: Path, model: str, rows: list[tuple[str, str, str]] | None,
                 continue
             t = root / expected
             t.parent.mkdir(parents=True, exist_ok=True)
-            t.write_text(FEATURE_SKELETON.format(name=row["name"]), encoding="utf-8", newline="\n")
-            (t.parent / (t.stem + ".log.md")).write_text(
-                entry("创建", f"按台账补建功能文档 {row['name']}"), encoding="utf-8", newline="\n")
-            actions.append(f"补建功能文档 {expected}（含日志）")
+            # 对「开发中 / 待测试」与台账对齐避免自造冲突；对「测试通过 / 已审核」不越权代填，交人工核对
+            init_status = row["status"] if row["status"] in ("开发中", "待测试") else "待测试"
+            t.write_text(FEATURE_SKELETON.format(name=row["name"], status=init_status),
+                         encoding="utf-8", newline="\n")
+            _append_or_create_log(t.parent / (t.stem + ".log.md"),
+                                  entry("创建", f"按台账补建功能文档 {row['name']}"))
+            actions.append(f"补建功能文档 {expected}（状态={init_status}，含日志）")
     return actions
 
 
-def run_project_check(root: Path) -> None:
+def run_project_check(root: Path) -> list[dict]:
+    findings.clear()
     agents = root / "AGENTS.md"
     if not agents.exists():
         add("E", "缺规范文件", "AGENTS.md", 0, "项目未初始化：没有 AGENTS.md，任何 agent 都无从知道规矩")
-        return
+        return list(findings)
     text = agents.read_text(encoding="utf-8", errors="replace")
     header = parse_header(text)
-    rows = parse_structure(text)
-    legacy = rows is None
-    if legacy:  # 1.x：按实际存在的经典目录兜底
-        rows = [(p, "", "是") for p in ("docs/", "code/", "tmp/") if (root / p.rstrip("/")).is_dir()]
+    rows, legacy = _effective_rows(root, text)
 
     declared_dirs = [p.rstrip("/") for p, _, _ in rows if p.endswith("/")]
     tracked_dirs = [p.rstrip("/") for p, _, t in rows if p.endswith("/") and t == "是"]
+    untracked_dirs = [p.rstrip("/") for p, _, t in rows if p.endswith("/") and t == "否"]
     declared_paths = {p.rstrip("/") for p, _, _ in rows}
     # 参与内容检查的目录：排除记忆（日志本就带口语摘要）与临时区
-    scan_dirs = [root / d for d in tracked_dirs if d not in ("memory", "tmp", "temp")]
+    scan_dirs = [root / d for d in tracked_dirs if d not in ("memory", "tmp", "temp", "inbox", "_trash")]
+    root_files = [root / p for p, _, _ in rows if not p.endswith("/") and (root / p).is_file()]
 
     # 1) 底线：git
     if not (root / ".git").exists():
         add("E", "未用 git 管理", ".git", 0, "底线要求：项目必须是 git 仓库，历史与回滚都依赖它")
 
-    # 2) 底线：项目记忆与日志（含模型署名）
+    # 2) 底线：项目记忆与日志（含非空模型署名）
     check_memory(root, legacy)
 
     # 3) 结构：声明了却没建
@@ -513,7 +526,7 @@ def run_project_check(root: Path) -> None:
             add("W", "目录缺失", d + "/", 0, "AGENTS.md 结构表声明了该目录，但实际不存在")
 
     # 4) 根目录散落
-    allowed_set = set(ALLOWED_ROOT) | declared_paths
+    allowed_set = set(ALLOWED_ROOT) | declared_paths | {"_trash"}
     cfg = root / ".allowed_root"
     if cfg.exists():
         for line in cfg.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -526,17 +539,20 @@ def run_project_check(root: Path) -> None:
         add("W", "根目录散落文件", entry.name, 0,
             "不在结构表里：要么移入已声明目录，要么在 AGENTS.md 结构表登记它的职责")
 
-    # 5) 版本副本增殖（releases 快照豁免）
+    # 5) 版本副本增殖（releases 快照豁免；文档区与代码区分层判据；含结构表登记的根文件）
     for base in scan_dirs:
         if not base.is_dir():
             continue
         for f in iter_entries(base):
-            if f.name == ".gitkeep" or in_releases(f, root):
+            if f.name == ".gitkeep" or f.name.endswith(".log.md") or in_releases(f, root):
                 continue
-            if VERSIONISH.search(f.name):
+            if is_versionish(f, root):
                 add("E", "版本副本增殖", f.relative_to(root).as_posix(), 0, "应就地迭代原文件，历史交给 git")
+    for f in root_files:
+        if is_versionish(f, root):
+            add("E", "版本副本增殖", f.relative_to(root).as_posix(), 0, "应就地迭代原文件，历史交给 git")
 
-    # 6) 正式产出 AI 痕迹 + 每个正式文件必须配同名 .log.md
+    # 6) 正式产出 AI 痕迹 + 每个正式文件必须配同名 .log.md（兼容 <主名>.log.md 与 <全名>.log.md）
     for base in scan_dirs:
         if not base.is_dir():
             continue
@@ -547,19 +563,21 @@ def run_project_check(root: Path) -> None:
             if f.name.endswith(".log.md"):
                 scan_log_file(f, rel)
                 continue
-            if f.suffix == ".md":
-                scan_markdown(f, rel)
-            if f.suffix.lower() in ORIGINAL_EXTS:
-                continue  # 原件快照不单独配日志
-            if not (f.parent / (f.stem + ".log.md")).exists():
+            if f.suffix.lower() == ".md":
+                scan_markdown(f, rel, root)
+            if is_log_exempt(f):
+                continue
+            if find_companion_log(f) is None:
                 add("E", "缺修改日志", rel, 0,
-                    f"每个正式文件必须配同名 {f.stem}.log.md（记修改人、模型、原因）")
+                    f"每个正式文件必须配同名 {f.stem}.log.md（记模型、摘要、原因）")
+    for f in root_files:
+        if f.suffix.lower() == ".md":
+            scan_markdown(f, f.relative_to(root).as_posix(), root)
 
-    # 7) 代码注释 AI 痕迹
-    scan_code_comments(root, scan_dirs)
+    # 7) 代码注释 AI 痕迹（含行尾注释与结构表登记的根代码文件）
+    scan_code_comments(root, scan_dirs, extra_files=root_files)
 
     # 8) 命名规范（含结构表里登记的根文件）
-    root_files = [root / p for p, _, _ in rows if not p.endswith("/")]
     scan_names(root, scan_dirs, root_files)
 
     # 9) 程序项目：顶层文档 + 台账一致性
@@ -571,20 +589,32 @@ def run_project_check(root: Path) -> None:
                     "项目类型为软件，应有 PRD / Design / TDD / 开发进度 四份顶层文档")
         check_progress_consistency(root, docs)
 
-    # 10) tmp 纪律与 git 状态
-    tmp = root / "tmp"
+    # 10) 临时区纪律、密钥入库与 git 状态
+    check_untracked = list(dict.fromkeys(untracked_dirs + (["tmp"] if (root / "tmp").is_dir() else [])))
     if (root / ".git").is_dir():
-        _, tracked = run_git(root, "ls-files", "tmp/")
-        if tracked.strip():
-            add("W", "tmp 被 git 跟踪", "tmp/", 0,
-                "tmp/ 应被 .gitignore 忽略，已跟踪文件: " + ", ".join(tracked.split()[:5]))
+        for ud in check_untracked:
+            _, tracked = run_git(root, "ls-files", ud + "/")
+            if tracked.strip():
+                add("W", "临时区被 git 跟踪", ud + "/", 0,
+                    f"{ud}/ 应被 .gitignore 忽略，已跟踪文件: " + ", ".join(tracked.splitlines()[:5]))
+        _, all_tracked = run_git(root, "ls-files")
+        for tf in all_tracked.splitlines():
+            base = Path(tf).name.lower()
+            if base in (".env.example", ".env.sample", ".env.template"):
+                continue
+            if base == ".env" or base.startswith(".env.") or base.endswith((".pem", ".key")) or base in ("id_rsa", "id_ed25519"):
+                add("E", "密钥文件入库", tf, 0, "敏感凭据文件严禁纳入 git，请立即从暂存/历史移除并轮换")
+        if not (root / ".git" / "hooks" / "pre-commit").exists():
+            add("I", "未安装安全门禁", ".git/hooks/pre-commit", 0,
+                "建议运行 init_project.py --install-hook 安装轻量 pre-commit 安全门禁")
         _, status = run_git(root, "status", "--porcelain")
         untracked = []
+        ignore_prefixes = tuple(d + "/" for d in check_untracked + ["_trash"])
         for line in status.splitlines():
             if not line.startswith("?? "):
                 continue
             p = line[3:].strip().strip('"').replace("\\", "/")
-            if p.startswith("tmp") or Path(p).name.startswith("."):
+            if p.startswith(ignore_prefixes) or p in check_untracked or Path(p).name.startswith("."):
                 continue
             untracked.append(p)
         if untracked:
@@ -593,10 +623,13 @@ def run_project_check(root: Path) -> None:
         n_changes = sum(1 for l in status.splitlines() if l.strip() and not l.startswith("?? "))
         if n_changes:
             add("I", "未提交变更", "", 0, f"{n_changes} 项改动待提交")
-    if tmp.is_dir():
-        n_tmp = sum(1 for _ in iter_entries(tmp))
-        if n_tmp > 30:
-            add("I", "临时区积压", "tmp/", 0, f"{n_tmp} 个临时文件，建议清理或转正")
+    for ud in check_untracked:
+        ud_path = root / ud
+        if ud_path.is_dir():
+            n_tmp = sum(1 for _ in iter_entries(ud_path))
+            if n_tmp > 30:
+                add("I", "临时区积压", ud + "/", 0, f"{n_tmp} 个临时文件，建议清理或转正")
+    return list(findings)
 
 
 def find_projects(base: Path, depth: int) -> list[Path]:
@@ -629,33 +662,38 @@ def print_findings(fs: list[dict]) -> dict[str, int]:
     return {lv: sum(1 for f in fs if f["level"] == lv) for lv in "EWI"}
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="project-init 规范巡检（默认只读；--fix 做无争议修复）")
+    ap.add_argument("-v", "--version", action="version", version=f"check_project {VERSION}")
     ap.add_argument("target", nargs="?", default=".", help="项目目录（--scan 时为搜索根目录）")
     ap.add_argument("--json", action="store_true", help="以 JSON 输出")
     ap.add_argument("--fix", action="store_true", help="自动补目录/记忆/日志/顶层文档/功能文档骨架（其余仍需人工）")
     ap.add_argument("--model", default=None, help="当前 agent 的模型官方名，写入 --fix 补建的日志条目")
     ap.add_argument("--scan", action="store_true", help="批量巡检目标目录下所有含 AGENTS.md 的项目")
     ap.add_argument("--depth", type=int, default=2, help="--scan 的搜索深度（默认 2 层）")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     root = Path(args.target).expanduser().resolve()
     if not root.exists():
-        print(f"[错误] 目录不存在: {root}")
+        if args.json:
+            print(json.dumps({"error": f"目录不存在: {root}"}, ensure_ascii=False, indent=2))
+        else:
+            print(f"[错误] 目录不存在: {root}")
         return 1
 
     if args.scan:
         projects = find_projects(root, max(0, args.depth))
         if not projects:
-            print("未发现含 AGENTS.md 的项目")
+            if args.json:
+                print("{}")
+            else:
+                print("未发现含 AGENTS.md 的项目")
             return 0
         report: dict[str, list] = {}
         totals = {"E": 0, "W": 0, "I": 0}
         any_e = False
         for i, p in enumerate(projects, 1):
-            findings.clear()
-            run_project_check(p)
-            snap = [dict(f) for f in findings]
+            snap = run_project_check(p)
             report[str(p)] = snap
             c = {lv: sum(1 for f in snap if f["level"] == lv) for lv in "EWI"}
             if not args.json:
@@ -671,28 +709,31 @@ def main() -> int:
             print(f"=== 批量巡检汇总: {len(projects)} 个项目, 合计 {totals['E']} 错误 / {totals['W']} 警告 / {totals['I']} 提示 ===")
         return 1 if any_e else 0
 
-    findings.clear()
+    fix_actions: list[str] = []
     if args.fix:
         agents = root / "AGENTS.md"
         text = agents.read_text(encoding="utf-8", errors="replace") if agents.exists() else ""
         header = parse_header(text)
-        rows = parse_structure(text)
-        actions = fix_project(root, (args.model or "").strip(), rows, header)
-        if actions:
-            print("=== --fix 已执行 ===")
-            for a in actions:
-                print("  + " + a)
-            print()
-        else:
-            print("=== --fix: 无可自动修复项 ===\n")
-    run_project_check(root)
+        rows, _ = _effective_rows(root, text) if text else ([], False)
+        fix_actions = fix_project(root, (args.model or "").strip(), rows, header)
+        if not args.json:
+            if fix_actions:
+                print("=== --fix 已执行 ===")
+                for a in fix_actions:
+                    print("  + " + a)
+                print()
+            else:
+                print("=== --fix: 无可自动修复项 ===\n")
+
+    result = run_project_check(root)
     if args.json:
-        print(json.dumps(findings, ensure_ascii=False, indent=2))
+        payload = {"fix_actions": fix_actions, "findings": result} if args.fix else result
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
-        c = print_findings(findings)
+        c = print_findings(result)
         print(f"\n=== 巡检结果: {c['E']} 错误 / {c['W']} 警告 / {c['I']} 提示 ===")
         print("结论: " + ("存在违规，须修复" if c["E"] else ("可接受，建议处理警告" if c["W"] else "规范通过")))
-    return 1 if any(f["level"] == "E" for f in findings) else 0
+    return 1 if any(f["level"] == "E" for f in result) else 0
 
 
 if __name__ == "__main__":
