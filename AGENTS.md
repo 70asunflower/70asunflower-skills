@@ -27,11 +27,11 @@
 
 本机所有 AI agent 共用同一技能主库：`D:\Projects\agent\skills\`（`hub\` 为自建技能 git 仓库，`vendor\` 为第三方技能，不入库）。不要复制技能，也不要在当前 agent 的 skills 目录下新建真实目录。
 
-**凡涉及新建、删除、改名、重构、同步或排查技能，必须先读 `agent-skills-sync` 技能**，并完成规范检查（`lint_skills.py`）与收尾同步三步（`link --apply` / `prune --apply` / `doctor` 归零）。
+**凡涉及新建、删除、改名、重构、同步或排查技能，必须先读 `agent-skills-sync` 技能**，并完成规范检查（`lint_skills.py`）、收尾同步三步（`link --apply` / `prune --apply` / `doctor` 归零）与提交后 `git push`。
 
 ## Git 提交与署名
 
-- **改动即提交**：完成一段正式改动后及时提交，无关改动分批提交；提交前用 `git status` 确认范围，存在无关未提交改动时显式指定路径或用 `git commit --only`，禁止 `git add -A`。
+- **改动即提交并推送**：完成一段正式改动后及时提交，无关改动分批提交；提交前用 `git status` 确认范围，存在无关未提交改动时显式指定路径或用 `git commit --only`，禁止 `git add -A`。配置了远端 `origin` 的仓库（尤其是 `skills/hub`）每次有新提交后同步 `git push`（远端领先时先确认无冲突 `git pull --rebase` 再推）。
 - **临时用当前模型名署名**：提交时通过 `-c` 临时指定作者名，**禁止写入持久的 `git config user.name`**（避免串署给下一个 agent）：
   ```bash
   git -c user.name="<当前模型官方名>" commit -m "..."

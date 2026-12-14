@@ -42,7 +42,8 @@ def targets() -> list[tuple[str, Path]]:
         ("dsh", HOME / ".dsh", "AGENTS.md"),
         ("qoder", HOME / ".qoder-cn", "AGENTS.md"),
         ("qoder-intl", HOME / ".qoder", "AGENTS.md"),
-        ("doubao", HOME / ".agents", "AGENTS.md"),
+        # 注意：故意不写 ~/.agents/AGENTS.md——豆包仅读项目级 AGENTS.md，
+        # 而 dsh 会串联读 ~/.dsh/AGENTS.md 与 ~/.agents/AGENTS.md，两处都写会造成规则重复注入。
     ]
     for name, base, fn in cands:
         if base.is_dir():

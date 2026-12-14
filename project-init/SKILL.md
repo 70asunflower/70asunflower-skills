@@ -30,7 +30,7 @@ description: 项目初始化、约束门禁、三层留痕与安全恢复器（v
 
 ```bash
 python -B "<本skill>/scripts/ensure_rule.py"          # 先看哪些 agent 没登记（支持 --json）
-python -B "<本skill>/scripts/ensure_rule.py" --apply  # 幂等写入（覆盖 10 个本机 agent 含豆包 ~/.agents）
+python -B "<本skill>/scripts/ensure_rule.py" --apply  # 幂等写入（覆盖本机各用户级 agent，故意跳过 ~/.agents 防 dsh 重复注入）
 ```
 
 规则正文唯一来源是 `assets/global-rule.md`；跑完告知用户「已把新建项目规则写进 N 个 agent 的全局记忆」。

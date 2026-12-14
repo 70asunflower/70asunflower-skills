@@ -93,6 +93,7 @@ python scripts/check_consistency.py       # README 与目录双向一致
 python scripts/skillsync.py link --apply    # 新增技能补链接
 python scripts/skillsync.py prune --apply   # 已删技能清断链
 python scripts/skillsync.py doctor          # 必须回到「问题数: 0」
+# 校验通过并显式路径提交后，同步 git push 推送远端（远端领先时先无冲突 pull --rebase）
 ```
 
 **改技能**：直接编辑仓库里的文件，保存即生效，无需任何命令（若改了 frontmatter 仍跑收尾三步）。
@@ -105,7 +106,7 @@ python scripts/skillsync.py doctor          # 必须回到「问题数: 0」
 2. 进了 README 表格（CI 强制双向校验）
 3. `python scripts/skillsync.py link --apply` 分发到各 agent
 4. **Antigravity 侧**：因 `~/.gemini/config/skills.json` 已直挂主库根目录，主库新增技能重载窗口或新开会话即可自动识别；若新增技能未建在主库（放置在外部独立目录），必须同步加到 `~/.gemini/config/skills.json` 的 `entries` 列表中。
-5. 提交（`.git/hooks/pre-commit` 会自动跑一致性与结构闸门，见下节）
+5. 提交并 `git push`（`.git/hooks/pre-commit` 会自动跑一致性与结构闸门，见下节）
 
 **删技能**：`git rm -r <skill>` → `link --apply` + `prune --apply` → `doctor` 回到 0。
 
