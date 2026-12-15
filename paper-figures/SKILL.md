@@ -2,8 +2,8 @@
 name: paper-figures
 description: "学术论文图表、视觉摘要与学术海报生产中枢（Nature/Science/Cell/IEEE/Elsevier）。Triggers: 画论文图, 绘制图表, 论文插图, 科研画图, figure for paper, IEEE figure, Origin 画图, OPJU, 转成矢量图, 子图拼版, 视觉摘要, graphical abstract, 色盲检测, 学术海报, 易拉宝, poster pptx. 按用途路由五条管线：矢量数据图 / PPT 示意图转矢量 / Origin OPJU / 视觉摘要 / 海报双轨；版面体检归 layoutfix。"
 metadata:
-  version: "1.6.0"
-  last_updated: "2026-10-18"
+  version: "1.7.0"
+  last_updated: "2026-12-15"
   status: active
   data_access_level: raw
   task_type: open-ended
@@ -29,6 +29,7 @@ metadata:
 |---|---|---|
 | **投稿级矢量数据图 / 3D 爆炸图** | §二·1 matplotlib 顶刊管线 | `fig<N>_<slug>.pdf` + `.png` + `_notes.txt` |
 | **论文示意图（架构/装置/流程），要在 PPT 里手调** | §二·2 PPT 原生图 + 转矢量 | 原生可编辑 `.pptx` + 实测包围盒裁剪矢量 PDF |
+| **论文架构 / 流程 / 时序 / 实验床示意图（IEEE 白底细线描，去 AI 味）** | §二·2b IEEE 细线描 SVG 管线 | 矢量 `.svg` + 600 DPI `.png`（TikZ/Visio 质感） |
 | **导师/合作者要 Origin 风格、可编辑 OPJU** | §二·3 Origin 直通管线 | `result.opju` + `pdf/png/tif` + 审计报告 |
 | **Graphical Abstract（视觉摘要）投稿** | **§二·4 视觉摘要双轨管线** | 1:1 或 2.5:1 矢量 PDF + 对应可编辑 `.pptx` |
 | **学术海报 / 易拉宝 / 会议展板** | **§二·5 海报双轨交付管线** | 300 DPI CMYK `poster.pdf` + 1:2 可编辑 `poster.pptx` |
@@ -146,6 +147,11 @@ PyMuPDF 渲染 PDF 为 300 DPI 基准图 $\to$ PowerPoint COM 无头静默导出
 3. **转矢量出图**：运行 `python scripts/pptx_to_vector.py <file.pptx> --name figN_slug`：
    PowerPoint COM 导出整副 PDF $\to$ PyMuPDF 逐 shape 实测内容包围盒裁剪（0.05 in 细边）$\to$ 同步产出 600 dpi PNG。
 
+### 2.2b 管线 B2：IEEE 白底细线描矢量示意图（TikZ/Visio 风格，去 AI 味）
+用途：直接嵌入 Word（宋体正文）或 LaTeX 的系统架构、流程判定、泳道时序与实验床（Testbed）框图，彻底消除 AI 常见的圆角药丸顶条与彩色卡片墙感。
+- **核心配方**：≥ 85% 纯白底 + `1 px` 细线框（`rx=0~2`）与内嵌文字虚线分区框（`section_frame`）+ 双色相色板（IEEE 钢蓝 `#1B4F72` + 暗酒红 `#9B2226` 局部警示 + 中性灰阶）+ `45°` 斜线剖面阴影（`hatch`）+ `1 px` CAD 线描领域图元 + 宋体/Times 混排与锐角 TikZ 箭簇。
+- **调用与闭环**：复用 `scripts/ieee_lineart_svg.py` 导出 `.svg` 与 3.5× 600 DPI `.png`，交付前过 `layoutfix check --strict --preflight --width-mm 150`；完整反模式对照与尺寸细则见 `references/ieee_lineart_diagrams.md`。
+
 ### 2.3 管线 C：Origin 直通可编辑图表（OPJU）
 用途：导师/合作者要求 Origin 格式工程图。
 - 解释器：`editaplot` conda 环境（如 `%USERPROFILE%/miniconda3/envs/editaplot/python.exe`）
@@ -185,6 +191,7 @@ PyMuPDF 渲染 PDF 为 300 DPI 基准图 $\to$ PowerPoint COM 无头静默导出
 | `canvas.py` / `preview.py` / `snap/snap.mjs` | 坐标画布与碰撞清单；SVG/PDF 局部预览（`--clip` / `--violations`）；HTML 截图与 `--audit`（随附副本，见 `snap/SOURCE.md`） |
 | `verify_visual_parity.py` / `verify_poster_diff.py` | PDF vs PPTX 双轨视觉一致性检验与海报像素切片比对 |
 | `ieee_matplotlib_template.py` / `make_fig_pptx_template.py` | IEEE 单图 matplotlib 模板；原生可编辑 PPTX 单图模板 |
+| `ieee_lineart_svg.py` | IEEE 顶刊白底细线描 SVG 引擎（TikZ/Visio 去 AI 味色板、`section_frame`、45° hatch、`1 px` CAD 图元与 `resvg_py` 600 DPI 导出） |
 | `template_graphical_abstract.py` / `_pptx.py` | 视觉摘要 1:1 (Cell) / 2.5:1 (Elsevier) 双轨模板 |
 | `template_poster_pdf.py` / `_pptx.py` / `check_poster_preflight.py` / `generate_poster_figures.py` / `template_figure_diagram.py` | 易拉宝 60×160 cm CMYK 印刷 PDF + 1:2 可编辑 PPTX 模板、印前预检与 300 DPI 海报专用图表模板 |
 
@@ -200,6 +207,7 @@ PyMuPDF 渲染 PDF 为 300 DPI 基准图 $\to$ PowerPoint COM 无头静默导出
 | `typography_and_cjk.md` | 中英混排、标点避头尾、字号层级拿不准时 |
 | `openxml_pptx_hacks.md` | 改 PPTX 底层 XML（字体声明、圆角、边距）前 |
 | `diagram_horizontal_discipline.md` | 画机制图/流程图，判断元素该不该横平竖直 |
+| `ieee_lineart_diagrams.md` | 画 IEEE 顶刊白底细线描架构/流程/时序/实验床图（去 AI 卡片味规范、双色板与 CAD 线描纪律） |
 | `visual_parity_protocol.md` | 双轨交付（PDF + PPTX）要验一致性时的判定口径 |
 | `statistical_integrity_contract.md` | 图上要标误差线、显著性、样本量之前 |
 | `how_to_modify_poster.md` | 海报要交给别人继续改或送印时 |
