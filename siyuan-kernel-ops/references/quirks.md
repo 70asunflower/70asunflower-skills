@@ -1,4 +1,4 @@
-# SiYuan Kernel API Quirks (Q1–Q25)
+# SiYuan Kernel API Quirks (Q1–Q28)
 
 Every entry below cost real debugging or real data loss. Each is a **still-current behaviour**, not a changelog. Load this file whenever hitting an API failure, silent no-op, or whole-document surgery edge case.
 
@@ -9,6 +9,7 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 - Q11–Q15: Moving docs/blocks, multi-block `updateBlock`, rebuild draining, tables, kramdown attributes
 - Q16–Q20: Container vs leaf reads, post-reload timeout, write parameters, leading empty `p`, concurrent user edits
 - Q21–Q25: Post-create SQL index lag, export footnote expansion, local md vs live images, child docs vs blocks, transaction payloads
+- Q26–Q28: `accessAuthCode` vs `api.token` & workspace discovery, SQL schema/aggregate traps, dead `changeSort`
 
 ---
 
@@ -38,6 +39,11 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 **Q8 · `prependBlock` on a document root can eat the title block** and drop the content while returning `code:0`. Don't use it to "add a note at the top" — edit the source and rebuild (Q1 Fix A), then assert exactly one H1.
 
 **Q9 · A `/` inside a title creates nested empty docs.** `createDocWithMd` treats the final path segment's `/` as a separator, producing an empty parent plus a child. Strip `/` from titles (use `与`, `&`, `／`); if it already happened, `removeDocByID` both and recreate.
+
+- **Most common trigger: a title derived from a filename.** `Chapter6_精读版_6.4-6.5.md` → doc title `6.4-6.5 … 高性能 I/O` silently becomes parent `… 高性能 I` + child `O`.
+- **The failure is quieter than it looks.** The parent's title is truncated, the real body sits in the `O` child, yet the parent's hpath still reads `…/高性能 I/O` — so an hpath lookup looks correct and the split goes unnoticed. Test: a doc whose title count of `/` differs from its hpath's, or a child doc named after a single trailing character.
+- **Repair without re-importing** (keeps the body, avoids a second `createDocWithMd`): (1) `updateBlock` the **parent** with the full body (a fresh parent is an empty shell, so this costs nothing); (2) `renameDocByID` the parent to a slash-free title; (3) `removeDocByID` the fragment child; (4) re-point every `((oldChildId "…"))` reference to the parent id — the index page and the chapter container both carry one.
+- **Verify:** the parent's `getHPathByID` last segment equals its title, it has no child docs, and its `type` histogram matches the source file.
 
 **Q10 · Endpoint names and the container-delete trap.**
 - Children are `/api/block/getChildBlocks`, **not** `/api/filetree/getChildBlocks` (404).
@@ -84,6 +90,9 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 
 **Q21 · After `createDocWithMd` the SQL index lags — anchor verification on the returned doc id.** Right after creating, a `/api/query/sql` lookup by hpath/content can return 0 rows during index rebuild, which tempts a duplicate re-create. The returned doc id is immediately usable by `getHPathByID` and `exportMdContent`. Keep delivery scripts stepwise — a verify step that exits non-zero silently skips a `reloadUI` bundled later in the same run; call reload as its own step.
 
+- **The same lag applies to `updateBlock` and to block counts.** A `SELECT type, COUNT(*) … GROUP BY type` run immediately after a whole-doc replacement still returns the pre-write histogram — identical to the "nothing happened" signature, which invites a second write of the same content. Read `getBlockKramdown` / `getChildBlocks` (live) first, or sleep 2–4 s and re-query; treat SQL as eventually consistent everywhere, not just after creation.
+- **Corollary for scripts:** never gate a retry on a SQL read. Gate on a live-layer read or on elapsed time.
+
 **Q22 · `exportMdContent` expands doc-links into footnotes — Fix A on such an export flattens linked child docs INTO the parent.** A parent page linking to child docs exports with every linked child's full content appended as `[^N]: ` defs. Running Fix A on that export flattens all children inline into the parent. Rules:
 1. Judge what belongs to a page by `getChildBlocks` (stored layer), never by the export.
 2. Before rewriting a doc whose export carries footnote defs, strip everything from the first `[^N]: ` def line.
@@ -101,3 +110,30 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 3. Rewriting the parent never rewrites its child docs, even though its export expands them (Q22).
 
 **Q25 · Write responses are transaction payloads, not status — printing one floods context.** `call()` returns endpoint-specific `data`: `insertBlock` returns a list of tx objects with full serialized HTML; `getHPathByID` and `createDocWithMd` return **plain strings** (subscripting raises `TypeError: string indices must be integers`); `getChildBlocks` returns a list of block dicts; `exportMdContent` returns a dict with `content`. Never `print(res)` on a write, and never parse the tx payload for new block IDs — re-read `getChildBlocks` around the anchor instead.
+
+---
+
+## Q26–Q28
+
+**Q26 · `accessAuthCode` is not the API token — and the error messages point at the wrong cause.** A workspace `conf.json` carries two unrelated secrets: `accessAuthCode` (gates the **web** UI; frequently empty) and `api.token` (the Kernel API token). Mixing them up produces two red herrings:
+
+- No token / empty header → `{"code":-1,"msg":"Lock screen password authentication failed, please refresh or reopen …"}` — reads as "SiYuan is locked", so you go hunting for a lock screen that does not exist.
+- `accessAuthCode` sent as `Authorization: Token …` → `Auth failed [header: Authorization]` — reads as "wrong token", so you re-read the same wrong field.
+
+Rules:
+1. Read `conf.api.token`. If it is empty, the API is unauthenticated **only** when `accessAuthCode` is also empty; otherwise ask the user rather than guessing another field.
+2. `Authorization: Token <api.token>`; `Cookie: siyuan_token=…`, `Bearer`, bare-value and query-string `?token=` forms are all rejected on 3.9.
+3. Full token only — a truncated value yields the same 401 as a wrong one.
+4. **Workspace first, token second.** Several workspaces coexist (`%USERPROFILE%\SiYuan` may be a leftover shell whose `data/` has no `^\d{14}-` notebook dirs, while the live library sits on another drive). Confirm the live one from `Win32_Process → SiYuan-Kernel.exe` `CommandLine` (`--workspace <dir>`, also `--port`), or from `system.workspaceDir`; a conf from the wrong workspace supplies a token that fails on the live kernel.
+5. The live kernel can listen on both 6806 and its `--port` (same process). Either answers; pick one and stay on it.
+
+**Q27 · `blocks` has no `title` / `parentID`, and per-doc content sums lie.** Two schema facts that break otherwise-correct queries:
+1. Columns are `content` (block text) and `parent_id`; `SELECT title …` fails with `no such column: title`, and it fails *after* the query looks reasonable. Histogram by `type` (`d` doc, `h` heading, `p` paragraph, `l` list, `i` list item, `b` quote/callout, `t` table, `c` code, `m` math, `s` superblock).
+2. `SUM(LENGTH(content))` for one `root_id` double-counts containers: `l` / `i` / `b` rows repeat their children's text, so a 25 k-char source reports 50 k+. Never compare that sum against a file's byte or char size to decide whether the import was complete — use the histogram plus a tail-signature query (`content LIKE '%编写说明%'`, `'%本批未覆盖清单%'`).
+3. SQL reads trail writes by seconds (Q21) — sleeping is part of the check, not a sign of failure.
+
+**Q28 · `filetree/changeSort` is a silent no-op on freshly created docs.** It returns `code:0`, leaves every `sort` at `0`, and the file tree keeps listing new siblings in reverse creation order. Same root cause as path-based `removeDoc` / `moveDocs` reporting `block not found` (Q10/Q11): the new doc is not in the treenode cache yet, so the handler walks past it.
+
+- Do **not** retry it in a loop, and do not report the order as fixed.
+- Use `/api/filetree/setSort` (`notebookSorts` / `docSorts`, at least one non-empty) when the build supports it; otherwise accept the default order.
+- In the hand-off, say so plainly: 章节显示顺序为创建倒序，可在文件树里拖动调整 — one sentence, no apology loop.

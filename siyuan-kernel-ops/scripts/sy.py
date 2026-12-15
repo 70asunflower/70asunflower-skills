@@ -96,6 +96,11 @@ def call(base, token, path, payload=None, timeout=30):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
             result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        hint = ""
+        if exc.code == 401:
+            hint = " — 401 means the token is wrong: use conf.api.token, not accessAuthCode"
+        raise RuntimeError(f"SiYuan request failed at {path}: HTTP {exc.code}{hint}") from exc
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"SiYuan request failed at {path}: {type(exc).__name__}") from exc
     if not isinstance(result, dict) or result.get("code") != 0:
@@ -114,7 +119,14 @@ def connect():
                     return base, token
             except Exception as exc:
                 errors.append(f"{base} [{label}]: {type(exc).__name__}")
-    raise RuntimeError("No authenticated SiYuan kernel found; " + "; ".join(errors))
+    raise RuntimeError(
+        "No authenticated SiYuan kernel found; "
+        + "; ".join(errors)
+        + " | The Kernel API token is conf.api.token — accessAuthCode is the web-UI code and"
+        " produces 'Lock screen password authentication failed' / 'Auth failed [header: Authorization]'."
+        " If api.token is empty in every conf, confirm the live --workspace from the SiYuan-Kernel"
+        " process command line before trusting that conf."
+    )
 
 
 if __name__ == "__main__":

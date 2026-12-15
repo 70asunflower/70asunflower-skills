@@ -2,7 +2,7 @@
 name: siyuan-kernel-ops
 description: "Safely search, read, create, edit, move, and batch-process a local SiYuan knowledge base via its Kernel HTTP API. Triggers: 思源 API, 思源笔记, 读笔记库, 批量改笔记, 思源端口, 思源内核, 上传附件到思源. Use whenever querying, organizing, or writing back to SiYuan (notebooks, docs, blocks, backlinks, attributes, SQL/full-text search, daily notes). Prefer block-level, idempotent edits; protect block IDs, references, and assets."
 metadata:
-  version: "3.5.1"
+  version: "3.6.0"
   target: "Agent runtimes + SiYuan"
 ---
 
@@ -47,6 +47,8 @@ Replace `<skill dir>` with the skill's base directory. Smoke test: `python scrip
 | Validate with a data endpoint (`lsNotebooks` → `data.notebooks`), not `/api/system/version` | `version` answers on a dead/stale kernel. |
 | Write only through `127.0.0.1` | A LAN entry in `serverAddrs` reads fine but silently discards writes. |
 | Read `api.token` in full each time | The token rotates on reset; a truncated value yields misleading 401/404. |
+| **`accessAuthCode` is not the API token** | Sending it yields `Lock screen password authentication failed` or `Auth failed [header: Authorization]` — both read as "locked screen / wrong token" and send you chasing the wrong fix. The API token is `api.token`; `accessAuthCode` only gates the web UI. |
+| Confirm the live workspace from the kernel process, not the profile path | `Win32_Process CommandLine` carries `--workspace <dir>`; `system.workspaceDir` confirms it. `%USERPROFILE%\SiYuan` is often a leftover shell with no notebooks while the live workspace sits on another drive. |
 | Pass `dangerouslyDisableSandbox: true` on kernel calls | The Bash sandbox blocks localhost and fails **silently**. |
 | Never try to launch SiYuan | The sandbox cannot headless-start it; API access needs the desktop client already running. |
 | Never restart/reset SiYuan, and close it before any git op on the workspace | SQLite write conflicts; the user closes it, not you. |
@@ -64,14 +66,16 @@ Accept `siyuan://blocks/<id>` links and extract the ID.
 | Notebook list | `/api/notebook/lsNotebooks` |
 | Notebook + human path → doc ID | `/api/filetree/getIDsByHPath` `{notebook, path}` |
 | ID → human path (display/verify) | `/api/filetree/getHPathByID` |
-| Keyword / natural language | `/api/search/fullTextSearchBlock` — `method` is a **number** (0 keyword / 1 query syntax / 2 SQL / 3 regex); a string fails with an unmarshal type error. Whole-KB search runs in ms (measured 40–300 ms), so search first |
+| Keyword / natural language | `/api/search/fullTextSearchBlock` — `method` is a **number** (0 keyword / 1 query syntax / 2 SQL / 3 regex); a string fails with an unmarshal error. Whole-KB search runs in ms, so search first |
 | Metadata, attributes, dates, bulk candidates | read-only `/api/query/sql` |
 
 Zero results → search. One → use it. Several → disambiguate; never silently pick the first. Don't recursively walk the whole KB unless path lookup and search both fail.
 
-**Title resolution (3.8.10+):** doc titles may contain `/`, and 3.8.11+ titles can carry rich text. Resolve by ID; never split an hpath on `/` to recover a title or use title text as a unique key. Treat `getHPathByID` as display metadata, and verify any path built for `createDocWithMd` against the returned ID.
+**Title resolution (3.8.10+):** titles may contain `/` and rich text. Resolve by ID; never split an hpath on `/` or use title text as a unique key; treat `getHPathByID` as display metadata and verify any path built for `createDocWithMd` against the returned ID (Q9, `references/authoring-workflow.md`).
 
 SQL: one `SELECT`/`WITH … SELECT` only, always `LIMIT` (default 50, max 500), escape user text, never `INSERT`/`UPDATE`/`DELETE`/`DROP`/`ALTER`/`PRAGMA`/`ATTACH`, and fetch full content only for selected candidates. Return compact results: title/context, notebook, hpath, block type, updated time, ID.
+
+**Schema traps (Q27):** `blocks` has no `title` / `parentID` (use `content` / `parent_id`; `no such column: title` is the tell). `SUM(LENGTH(content))` double-counts `l`/`i`/`b` containers, so it can't be compared against a source file — count a `type` histogram instead. The index trails writes by seconds: verify on the live layer, not by an immediate SQL read-back.
 
 ## 3. Read
 
@@ -95,8 +99,8 @@ For a large doc, read the outline/children first, then only the relevant blocks.
 | Append to a document/container | `/api/block/appendBlock` with **`parentID`** (not `id`, Q18) |
 | Prepend | `/api/block/prependBlock` with **`parentID`** |
 | Insert near a known block | `/api/block/insertBlock` with `previousID`/`nextID`/`parentID` |
-| Create document | `/api/filetree/createDocWithMd` (returns the new doc id as a **plain string**) |
-| Rename / move document | `/api/filetree/renameDocByID` / `moveDocsByID` (confirm first) |
+| Create document | `/api/filetree/createDocWithMd` (returns the new doc id as a **plain string**). A `/` **anywhere** in the target path splits a level (Q9) — sanitize titles derived from filenames first (`I/O → IO`, `CPU/GPU → CPU 与 GPU`) |
+| Rename / move document | `/api/filetree/renameDocByID` / `moveDocsByID` (confirm first). `updateBlock` **cannot** change a doc title — editing the H1 only rewrites the body heading; use `renameDocByID` |
 | Set custom attributes | `/api/attr/setBlockAttrs` |
 | Delete | only after explicit confirmation |
 
@@ -118,6 +122,8 @@ Use `dataType: "markdown"` unless you need exact DOM. Let the kernel mint IDs fo
 
 On failure: reconnect, re-read, decide whether it applied. Partially or ambiguously applied → stop and report; never issue a second write. Provably not applied → explain, retry only with approval.
 
+**Reference links (`((<id> "<text>"))`) become inline text-marks, not `NodeBlockRef` nodes.** Verifying with `grep NodeBlockRef` reports zero even when every link works; count `"TextMarkType":"block-ref"` in the stored `.sy`, or read the block markdown back. A doc-link written into a parent page also expands into footnotes on export (Q22), so judge success from the stored layer, never from `exportMdContent`.
+
 ## 6. Batch
 
 1. Build a read-only candidate list from `getChildBlocks`; filter by type/parent/content. **Never** select by timestamp prefix (Q6).
@@ -132,10 +138,10 @@ On failure: reconnect, re-read, decide whether it applied. Partially or ambiguou
 - Never put the workspace inside a third-party sync drive. Backups: SiYuan snapshot/history/export, not ad-hoc file copies; a Git commit is not a consistent backup.
 - Preserve `assets/` references; upload new files via `/api/asset/upload`.
 - Don't start git commit/push, repo reset or data-repo maintenance unless asked.
-- **Disaster recovery (read-only):** history snapshots sit at `<workspace>/history/<ts>-update|delete/<nb>/…/<doc>.sy` (~10 min cadence). In the v3 `.sy` format nodes are `{ID, Type, Properties, Children}`. Re-inserting a snapshot's kramdown **with its original `{: id=…}` lines restores the original block IDs**.
+- **Disaster recovery (read-only):** `<workspace>/history/<ts>-update|delete/<nb>/…/<doc>.sy` (~10 min cadence). Re-inserting a snapshot's kramdown **with its original `{: id=…}` lines restores block IDs**; v3 `.sy` nodes are `{ID, Type, Properties, Children}`.
 - **Companion skills — don't duplicate them here:** the git backup/sync routine lives in `siyuan-backup-sync`; LaTeX/KaTeX cleanup and 公式入库 in `siyuan-markdown-formula-formatter`.
 
-## 8. Quirks — symptom index (full details in `references/quirks.md`)
+## 8. Quirks — symptom index (Q1–Q28, full details in `references/quirks.md`)
 
 Every entry below cost real debugging or real data loss. Before writing, whole-doc surgery, or debugging a silent no-op, look up the matching Q-entry in `references/quirks.md`.
 
@@ -166,18 +172,19 @@ Every entry below cost real debugging or real data loss. Before writing, whole-d
 | TOC lists only some children / dedupe misses an existing child doc | Q24 |
 | Agent context flooded right after a write | Q25 |
 | `TypeError: string indices must be integers` when reading a response | Q25 |
-
-Read `references/quirks.md` for exact root causes, API quirks, and recovery steps for Q1–Q25.
+| `Lock screen password authentication failed` / `Auth failed [header: Authorization]` despite a correct-looking conf | Q26 |
+| SQL: `no such column: title` / `parentID`; content totals far exceed the source file | Q27 |
+| New child docs list in reverse order; `changeSort` returns `code:0` and changes nothing | Q28 |
 
 ## 9. Authoring workflow (primary use case)
 
 1. **Dedup first** — search before creating; prefer append or a block reference over a duplicate doc. For child documents under an existing parent, `getChildBlocks(parent)` cannot see them (Q24) — resolve by hpath/SQL instead.
 2. **Create or update** — `createDocWithMd` for a new doc (its `data` is the doc id as a plain string, not a dict); `updateBlock` on the smallest block, or `appendBlock` for a new section.
-   - **Child-doc trap:** 3.8.10+ titles may contain `/`, so `getHPathByID` + `/子文档标题` can be ambiguous. Resolve the parent by ID, preflight the intended path with `getIDsByHPath`, and after `createDocWithMd` assert the returned ID's `getHPathByID`. Never pass the SQL `path` column (an internal `.sy` path) — it nests the doc under an ID-only branch.
-   - **Anchor for a new section:** take the last block of the *preceding* section as `previousID`, so the `---` (`tb`) divider that already trails it becomes the boundary of your new section. Saves adding a separator and guarantees the new heading never lands after the divider — the common "section spliced into the next one" mistake.
 3. **Assets** — upload local images and rewrite links to `assets/<name>`; never leave `file://` or absolute paths.
 4. **Verify** — re-export and assert headings/links/content.
 5. **Publish** — `exportMd`/`exportHTML` for 公众号/知乎/CSDN/个人站, `exportDocx` for Word/报告, `exportEPUB` for long-form.
+
+**Before creating docs, read `references/authoring-workflow.md`** — title-`/` splitting and its in-place repair, the section-anchor rule, and the chapter-by-chapter import playbook.
 
 The Markdown write → verify → export pipeline is the default path. Don't over-index on block-graph theory. When an endpoint is missing in the installed version, check that version's API help — never guess fields or fall back to mutating data files.
 
@@ -186,7 +193,7 @@ The Markdown write → verify → export pipeline is the default path. Don't ove
 Read-only work: concise findings with `siyuan://blocks/<id>` deep links.
 Writes: `Changed` (paths + IDs) / `Skipped` (already correct) / `Verified` (postcondition) / `Warning` (only if genuinely uncertain). Don't narrate raw API traffic unless debugging was asked.
 
-`siyuan://` links are desktop-client links and are **not** deliverable through a runtime's file-presentation surface — `present_files` rejects them (`invalid-link: only http and https links are supported`). Hand the result over as text: the deep link **plus** the human path from `getHPathByID`, so the user can find it in the tree even if the protocol handler is unregistered. Never spend a call "presenting" a SiYuan doc; it cannot succeed.
+`siyuan://` links are desktop-client only and cannot be delivered through a runtime's file surface — `present_files` rejects them (`invalid-link`). Hand over text instead: the deep link **plus** the `getHPathByID` human path, so the doc stays findable even if the protocol handler is unregistered.
 
 ## Appendix · Endpoints
 
@@ -214,6 +221,6 @@ Writes: `Changed` (paths + IDs) / `Skipped` (already correct) / `Verified` (post
 | UI | `/api/ui/reloadUI` | then expect Q17 |
 | System | `/api/system/version` | not a valid liveness probe |
 
-**v3.8.12 (re-verified live 2026-12-06):** every endpoint above is live. AI/MCP/OIDC are **config-layer only** — there is no `/api/ai/*`, `/api/mcp/*`, `/api/auth/*` or any embedding/vector endpoint (all 404): the kernel does no vectorization, its full-text search is a SQLite inverted index. The 3.8.12 WorkBuddy connector is a client-side integration, not a new kernel API surface. RAG over a SiYuan KB means an external pipeline using export/query APIs as the corpus layer (community e.g. `siyuan-ai-companion`, `siyuan-mcp`); don't wait for kernel-side embeddings, and don't read the SQLite behind a running kernel for it. Never edit `conf.json` while the kernel runs.
+**No AI/MCP/OIDC endpoints exist** (all 404, re-verified v3.8.12): no `/api/ai/*`, `/api/mcp/*`, `/api/auth/*`, no embedding or vector surface — the kernel does no vectorization, its full-text search is a SQLite inverted index. RAG over a KB means an external pipeline on export/query APIs; don't wait for kernel-side embeddings, and never read the SQLite or edit `conf.json` while the kernel runs.
 
 **Inline formatting traps:** `~text~` is SiYuan's subscript syntax — paired `~` in a page range (`112~216`) silently subscripts everything between them; use `-` instead, and don't try to "fix" it back to `~` (it re-parses). The double space after `**bold**` is normal serialization, not garbage. Rapid block-by-block `updateBlock` bursts lose or cross-contaminate writes — prefer one whole-document write for a full rewrite, and `exportMdContent` to a local file before touching an article.
