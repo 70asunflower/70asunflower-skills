@@ -1,4 +1,4 @@
-# SiYuan Kernel API Quirks (Q1–Q28)
+# SiYuan Kernel API Quirks (Q1–Q29)
 
 Every entry below cost real debugging or real data loss. Each is a **still-current behaviour**, not a changelog. Load this file whenever hitting an API failure, silent no-op, or whole-document surgery edge case.
 
@@ -9,7 +9,7 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 - Q11–Q15: Moving docs/blocks, multi-block `updateBlock`, rebuild draining, tables, kramdown attributes
 - Q16–Q20: Container vs leaf reads, post-reload timeout, write parameters, leading empty `p`, concurrent user edits
 - Q21–Q25: Post-create SQL index lag, export footnote expansion, local md vs live images, child docs vs blocks, transaction payloads
-- Q26–Q28: `accessAuthCode` vs `api.token` & workspace discovery, SQL schema/aggregate traps, dead `changeSort`
+- Q26–Q29: `accessAuthCode` vs `api.token` & workspace discovery, SQL schema/aggregate traps, dead `changeSort`, stale base rolls the doc back
 
 ---
 
@@ -24,7 +24,7 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 - `deleteBlock` on a heading does **not** cascade — children orphan and still match searches → collect and delete each child ID too.
 - `updateBlock` on an `l` list container **replaces the whole list**; pass the complete item set or lose the rest.
 
-**Q4 · Formulas render only as `$$…$$` / `$…$`.** `\[…\]` and `\(…\)` show up as literal text. Spacing macros (`\;` `\:` `\,` `\quad` `\qquad`) and two equations crammed into one block render blank — **one equation per `$$`**, mirroring an existing `m` block's style. Detection, conversion and batch repair live in `siyuan-markdown-formula-formatter`; don't re-derive them here.
+**Q4 · Formulas render only as `$$…$$` / `$…$`.** `\[…\]` and `\(…\)` show up as literal text. Spacing macros (`\;` `\:` `\,` `\quad` `\qquad`) and two equations crammed into one block render blank — **one equation per `$$`**, mirroring an existing `m` block's style. Detection, conversion and batch repair live in `siyuan-markdown-formula-formatter`; don't re-derive them here. Two neighbouring inline-formatting traps: `~text~` is SiYuan's **subscript** syntax, so paired `~` in a page range (`112~216`) silently subscripts everything between them — use `-`, and don't try to "fix" it back to `~` (it re-parses); and the double space after `**bold**` is normal serialization, not garbage.
 
 **Q5 · `insertBlock` with `nextID` can be ignored** when the neighbouring blocks lack a `---` separator — the block lands after the anchor instead of between. Verify order immediately; on misplacement delete and re-insert, don't try to move it.
 
@@ -82,7 +82,7 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 
 **Q19 · A new document holds a zero-length `p` that regenerates if you delete it early.** Order: `appendBlock` → `getChildBlocks` → if `children[0]` is an empty `p`, delete that one ID → re-read to confirm the real first block leads. Same for `createDocWithMd` output (on newer builds an absent placeholder is normal). A body H1 that repeats the tree title is the imported-doc shape, not duplication: never delete it "as a duplicate".
 
-**Q20 · The user may be editing the same doc while you operate on it — and their edits include deletions.** A manual edit that lands between your `exportMdContent` baseline and delete+rebuild gets overwritten. Export the baseline immediately before surgery, not at session start; afterwards verify a fresh export for BOTH your marker strings and the user's content markers. Content present locally but absent in SiYuan may have been intentionally deleted by the user — never "restore" it without asking. `verify_markers` in `scripts/siyuan_surgery.py` implements the dual-marker check.
+**Q20 · The user may be editing the same doc while you operate on it — and their edits include deletions.** A manual edit landing between your baseline and delete+rebuild gets overwritten. Export the baseline immediately before surgery (Q29), then verify a **fresh** export for both your markers and the user's markers (`verify_markers`). Content present locally but absent in SiYuan may be a deliberate deletion — never "restore" it without asking (Q29.4). The same race bites your own writes: rapid block-by-block `updateBlock` bursts lose or cross-contaminate each other, so for a full rewrite do one whole-document write instead of a burst.
 
 ---
 
@@ -99,9 +99,9 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 3. After any whole-doc write, run `structure_report()` (`scripts/siyuan_surgery.py`): block-histogram and leak checks catch unparsed dumps that content-marker assertions miss.
 4. Assert `siyuan://blocks/<id>` link integrity against stored markdown (`getChildBlocks`), never against the export string (which rewrites links to footnote refs).
 
-**Q23 · Whole-doc Fix A from a local md wipes user additions made in SiYuan (images, hand-written blocks).** The local md stops being the truth source the moment the user edits SiYuan. Rules:
-1. Before any whole-doc rewrite, `exportMdContent` the live doc and diff against local; merge every user-added block (especially `![…](assets/…)` images) into the baseline first.
-2. After the rewrite, assert image/asset block count ≥ the pre-rewrite count.
+**Q23 · Whole-doc Fix A from a local md wipes user additions made in SiYuan (images, hand-written blocks).** The concrete instance of Q29: the local md stopped being the truth source the moment the user edited SiYuan. Rules:
+1. Diff the live export against the local file and merge every user-added block (especially `![…](assets/…)`) into the payload before writing — `preflight_guard` treats a missing asset link as a hard failure.
+2. After the rewrite assert asset/heading counts ≥ the pre-rewrite counts (Q29.5).
 3. Recovery if already wiped: extract missing blocks with original asset links from `<workspace>/history/<ts>-update/<nb>/…/<doc>.sy` and re-insert (do NOT re-upload assets).
 
 **Q24 · Child documents are not blocks — a parent page's `getChildBlocks` never lists them.** Child docs live in the doc tree, not the block tree:
@@ -113,7 +113,7 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 
 ---
 
-## Q26–Q28
+## Q26–Q29
 
 **Q26 · `accessAuthCode` is not the API token — and the error messages point at the wrong cause.** A workspace `conf.json` carries two unrelated secrets: `accessAuthCode` (gates the **web** UI; frequently empty) and `api.token` (the Kernel API token). Mixing them up produces two red herrings:
 
@@ -137,3 +137,14 @@ Rules:
 - Do **not** retry it in a loop, and do not report the order as fixed.
 - Use `/api/filetree/setSort` (`notebookSorts` / `docSorts`, at least one non-empty) when the build supports it; otherwise accept the default order.
 - In the hand-off, say so plainly: 章节显示顺序为创建倒序，可在文件树里拖动调整 — one sentence, no apology loop.
+
+**Q29 · A stale base silently rolls the document back to an older version.** The most expensive failure in this knowledge base: a passage the user already corrected is replaced by an earlier draft of the same passage. The write "succeeds" — the old text is real text, the headings still match, and marker checks pass, because the draft contains a plausible older sentence. The user sees 修改没了 / 内容又变回错的了 and cannot tell which write did it.
+
+A base is either (a) an `exportMdContent` taken inside this operation — the only legal one — or (b) a local `.md`, an earlier export, a backup, a `references/` example, or text recalled from your own context — all illegal.
+
+1. Export inside the operation that writes (Q20) and build the payload from that string. Don't assemble from a draft and check afterwards: no comparison can tell an old paragraph from a new one.
+2. `preflight_guard(base, token, doc_id, new_md)` (`scripts/siyuan_surgery.py`) makes the refusal mechanical — it diffs the normalised live body against the payload and fails when a live prose line (≥30 chars) disappears, an `assets/…` link or `((id "…"))` block ref disappears, or the body shrinks >5%. `fix_a_replace` runs it before the first `deleteBlock`, so a refused write leaves the doc untouched.
+3. `ContentLossError` is a question, not an obstacle. Show `lost_lines` and `counts` to the user, then either merge the lost content back (the normal outcome) or — only on an explicit yes — re-run with `allow_loss=True`.
+4. Never "repair" a loss by re-inserting your older blocks. Some of the live content may be what the user deliberately deleted; compare the newest `history/<ts>-update/…/<doc>.sy` before restoring anything.
+5. Post-write, `verify_markers(..., before=counts)` asserts assets, block refs and headings did not decrease; on a full rewrite also `structure_report()` (Q22).
+6. If you cannot tell which of two versions is newer, or which doc the user means, stop and ask. Picking the version that reads better is how notes get lost.
