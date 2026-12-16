@@ -3,7 +3,7 @@
 > 把做过的事、踩过的坑、验证过的流程，写成 agent 能直接调用的技能。
 > 一份内容，十个 agent 共用——不复制，不漂移。
 
-![skills](https://img.shields.io/badge/skills-34-7cc4ff?style=flat-square)
+![skills](https://img.shields.io/badge/skills-35-7cc4ff?style=flat-square)
 ![agents](https://img.shields.io/badge/agents-10-8b7cff?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-3f9d6b?style=flat-square)
 ![last commit](https://img.shields.io/github/last-commit/70asunflower/70asunflower-skills?style=flat-square&color=ffb454&label=last%20commit)
@@ -87,7 +87,7 @@ skills/
 
 之后 `status` / `link` / `doctor` 都会同时看这两个根，junction 分别指向各自所在的根，agent 侧完全无感——它看到的仍是一层平铺的技能目录。`gitignore` 命令只管 `hub`，`vendor` 根本不进仓库，也就不需要排除名单了。
 
-## 全部 34 个技能
+## 全部 35 个技能
 
 按用途分组。标 `personal` 的绑了个人路径 / 账号 / 登录态，别人装了要改配置；
 其余可以直接拿去用（个别技能含本机解释器路径，按需改一行）。
@@ -131,6 +131,7 @@ skills/
 | [siyuan-kernel-ops](./siyuan-kernel-ops/) | 通过思源内核 HTTP API 安全检索/读写/批量处理笔记库，含端口漂移、上传、索引滞后等坑位手册 |
 | [siyuan-backup-sync](./siyuan-backup-sync/) | `personal` · 思源笔记数据仓库的 Git 备份/同步工作流，含本机仓库与远端配置 |
 | [siyuan-markdown-formula-formatter](./siyuan-markdown-formula-formatter/) | 思源专用 Markdown/LaTeX 公式排版规范，彻底解决公式渲染失败 |
+| [siyuan-book-tutorial](./siyuan-book-tutorial/) | personal · 书籍「精读教程」流水线：ima 知识库向量检索原文（禁读本地 PDF）→ 1–4 章切篇 → 八段固定体例（本篇要解决什么问题/核心知识/直觉解释/例题/即学即测/易错提醒/本篇小结/核实记录）→ 思源块级就地写入不覆盖手写笔记 → 体检脚本 audit_tutorial.py |
 | [notion-im-helper](./notion-im-helper/) | `personal` · 通过 IM 向 Notion 添加内容（支持闪念速记、待办、图文与 8+1 Life OS），含个人页映射配置 |
 
 ### 工程与项目 — 项目脚手架、代码修改、CAD、工具链维护
