@@ -131,7 +131,7 @@ skills/
 | [siyuan-kernel-ops](./siyuan-kernel-ops/) | 通过思源内核 HTTP API 安全检索/读写/批量处理笔记库，含端口漂移、上传、索引滞后等坑位手册 |
 | [siyuan-backup-sync](./siyuan-backup-sync/) | `personal` · 思源笔记数据仓库的 Git 备份/同步工作流，含本机仓库与远端配置 |
 | [siyuan-markdown-formula-formatter](./siyuan-markdown-formula-formatter/) | 思源专用 Markdown/LaTeX 公式排版规范，彻底解决公式渲染失败 |
-| [siyuan-book-tutorial](./siyuan-book-tutorial/) | personal · 书籍「精读教程」流水线：ima 知识库向量检索原文（禁读本地 PDF）→ 1–4 章切篇 → 八段固定体例（本篇要解决什么问题/核心知识/直觉解释/例题/即学即测/易错提醒/本篇小结/核实记录）→ 思源块级就地写入不覆盖手写笔记 → 体检脚本 audit_tutorial.py |
+| [book-tutorial](./book-tutorial/) | `personal` · 书籍「精读教程」流水线：ima 知识库向量检索原文（禁读本地 PDF）→ 1–4 章切篇 → 八段固定体例（本篇要解决什么问题/核心知识/直觉解释/例题/即学即测/易错提醒/本篇小结/核实记录）→ 思源块级就地写入不覆盖手写笔记 → 体检脚本 audit_tutorial.py |
 | [notion-im-helper](./notion-im-helper/) | `personal` · 通过 IM 向 Notion 添加内容（支持闪念速记、待办、图文与 8+1 Life OS），含个人页映射配置 |
 
 ### 工程与项目 — 项目脚手架、代码修改、CAD、工具链维护
