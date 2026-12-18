@@ -5,13 +5,16 @@
 用法：
     python audit_tutorial.py --parent <父文档id> [--check-index] [--strict]
     python audit_tutorial.py --ids id1,id2,id3 [--strict]
+    python audit_tutorial.py --dir work/docs [--strict]      # 离线体检本地 md
 
 检查每篇：
   封面引用块（覆盖 + 教材页码）、八要素齐全、【每个 ## 小节】都有 ### 核心知识、
   要素顺序（问题/直觉/例题/即学即测/易错都在小结之前）、小结后紧跟两列表格、
   无连续重复 `---`、核实记录在结尾（后面最多跟一个「下一篇」块）。
-警告级（--strict 时算失败）：超长段落（默认 >900 字）、疑似 ASCII 公式（^ 或 √）。
+警告级（--strict 时算失败）：超长段落（默认 >1200 字）、疑似 ASCII 公式（^ 或 √）、
+  排版格式（有序列表 `1.` 点后缺空格、段落里夹 `$$…$$`、段落内多问未分段、标题跳级）。
 --check-index：额外检查父文档是否链接了全部容器与叶子文档。
+--dir：不连思源，直接按同一套规则体检本地 work/docs/*.md（写入前先跑）。
 
 退出码：有 issues（或 --strict 下有 warnings）时为 1。
 """
@@ -39,6 +42,108 @@ ELEMS = [
 ]
 
 
+def typo_warnings(bs, md):
+    """排版格式告警：思源渲染出来会走样的写法（见 SKILL.md「排版格式」）。"""
+    list_blocks, dollar_blocks, qmerge_blocks = [], [], []
+    for i, (b, m) in enumerate(zip(bs, md)):
+        if b.get("type") != "p":
+            continue
+        if re.search(r"(?m)^\s*\d{1,2}\.(?!\d)\S", m):
+            list_blocks.append(i + 1)  # `1.` 后缺空格不会解析成列表，整组题并成一个段落块
+        if "$$" in m:
+            dollar_blocks.append(i + 1)  # 独立公式必须单独成块，不要塞在段落里
+        if "\n" in m and re.search(r"(?m)^（\d+）", m):
+            qmerge_blocks.append(i + 1)  # 段落内多行（1）（2）分问没有分段
+    out = []
+    if list_blocks:
+        out.append("排版：有序列表「1.」点后缺空格 %d 处（块 %s），未渲染成列表"
+                   % (len(list_blocks), _blk_refs(list_blocks)))
+    if dollar_blocks:
+        out.append("排版：段落里夹着 $$ 公式 %d 处（块 %s），应单独成块"
+                   % (len(dollar_blocks), _blk_refs(dollar_blocks)))
+    if qmerge_blocks:
+        out.append("排版：段落内（1）（2）分问未分段 %d 处（块 %s）"
+                   % (len(qmerge_blocks), _blk_refs(qmerge_blocks)))
+    lvls = [lv for lv, _ in (heading(x) for x in md) if lv]
+    for a, c in zip(lvls, lvls[1:]):
+        if c > a + 1:
+            out.append("排版：标题跳级（h%d → h%d）" % (a, c))
+            break
+    return out
+
+
+def _blk_refs(nums):
+    head = ",".join("#%d" % n for n in nums[:6])
+    return head + (" 等" if len(nums) > 6 else "")
+
+
+def md_to_blocks(text):
+    """本地 md -> 与 getChildBlocks 同形的 [{type, markdown}]，供 --dir 离线体检。"""
+    lines = text.replace("\r\n", "\n").split("\n")
+    blocks, i = [], 0
+    while i < len(lines):
+        s = lines[i].strip()
+        if not s:
+            i += 1
+            continue
+        if s.startswith("```"):
+            buf = [lines[i]]
+            i += 1
+            while i < len(lines) and not lines[i].strip().startswith("```"):
+                buf.append(lines[i])
+                i += 1
+            if i < len(lines):
+                buf.append(lines[i])
+                i += 1
+            blocks.append({"type": "c", "markdown": "\n".join(buf)})
+            continue
+        if re.match(r"^#{1,6}\s", s):
+            blocks.append({"type": "h", "markdown": s})
+            i += 1
+            continue
+        if s.startswith("$$"):
+            buf = [lines[i]]
+            i += 1
+            if s == "$$" or not s.endswith("$$"):
+                while i < len(lines):
+                    buf.append(lines[i])
+                    done = lines[i].strip().endswith("$$")
+                    i += 1
+                    if done:
+                        break
+            blocks.append({"type": "m", "markdown": "\n".join(buf)})
+            continue
+        if re.match(r"^-{3,}\s*$", s) or re.match(r"^\*{3,}\s*$", s):
+            blocks.append({"type": "tb", "markdown": "---"})
+            i += 1
+            continue
+        if s.startswith("|"):
+            buf = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                buf.append(lines[i].strip())
+                i += 1
+            blocks.append({"type": "t", "markdown": "\n".join(buf)})
+            continue
+        if s.startswith(">"):
+            buf = []
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                buf.append(lines[i].strip())
+                i += 1
+            blocks.append({"type": "b", "markdown": "\n".join(buf)})
+            continue
+        buf = [lines[i]]
+        i += 1
+        while i < len(lines):
+            t = lines[i].strip()
+            if (not t or re.match(r"^#{1,6}\s", t) or re.match(r"^-{3,}\s*$", t)
+                    or t.startswith("|") or t.startswith("```") or t.startswith(">")):
+                break
+            buf.append(lines[i])
+            i += 1
+        blocks.append({"type": "p", "markdown": "\n".join(buf).strip()})
+    return blocks
+
+
 def heading(md):
     """Return (level, normalized_text) if the block is a markdown heading, else (None, None)."""
     first = (md or "").strip().split("\n", 1)[0].strip()
@@ -48,7 +153,7 @@ def heading(md):
     return len(m.group(1)), re.sub(r"\s+", " ", m.group(2)).strip()
 
 
-def audit_doc(bs, max_block_chars=900):
+def audit_doc(bs, max_block_chars=1200):
     issues, warnings = [], []
     md = [(b.get("markdown") or "").strip() for b in bs]
     heads = [heading(m) for m in md]
@@ -156,6 +261,7 @@ def audit_doc(bs, max_block_chars=900):
         if re.search(r"\d\s*\^\s*\d", stripped) or "√" in stripped:
             warnings.append("疑似 ASCII 公式（^/√），请改 LaTeX（块 #%d）" % (i + 1))
             break
+    warnings.extend(typo_warnings(bs, md))
     return issues, warnings
 
 
@@ -173,16 +279,40 @@ def child_docs(call, base, token, parent):
     return [(r["id"], r.get("hpath") or r.get("content") or r["id"]) for r in rows]
 
 
+def run_dir(args):
+    """离线体检一个 docs 目录（不连思源）。"""
+    import glob
+    files = sorted(glob.glob(os.path.join(args.dir, "*.md")))
+    if not files:
+        raise SystemExit("目录下没有 .md：%s" % args.dir)
+    bad = total_warn = 0
+    for path in files:
+        key = os.path.splitext(os.path.basename(path))[0]
+        text = open(path, encoding="utf-8").read()
+        issues, warnings = audit_doc(md_to_blocks(text), args.max_block_chars)
+        if warnings:
+            total_warn += len(warnings)
+            print("WARN %s :: %s" % (key, "; ".join(warnings)))
+        if issues:
+            bad += 1
+            print("FAIL %s :: %s" % (key, "; ".join(issues)))
+    print("total %d, issues %d, warnings %d" % (len(files), bad, total_warn))
+    return 1 if (bad or (args.strict and total_warn)) else 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--parent", help="父文档 id：扫它下面全部子文档")
     ap.add_argument("--ids", help="逗号分隔的文档 id")
+    ap.add_argument("--dir", help="本地 docs 目录：离线体检 *.md（不连思源）")
     ap.add_argument("--strict", action="store_true", help="警告也按失败计")
     ap.add_argument("--check-index", action="store_true", help="父文档模式下检查索引是否链接全部容器/叶子")
     ap.add_argument("--max-block-chars", type=int, default=1200)
     args = ap.parse_args()
+    if args.dir:
+        return run_dir(args)
     if not args.parent and not args.ids:
-        ap.error("给 --parent 或 --ids")
+        ap.error("给 --parent、--ids 或 --dir")
 
     base, token, call = load_kernel()
     if args.ids:
