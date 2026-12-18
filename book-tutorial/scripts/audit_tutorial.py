@@ -12,7 +12,8 @@
   要素顺序（问题/直觉/例题/即学即测/易错都在小结之前）、小结后紧跟两列表格、
   无连续重复 `---`、核实记录在结尾（后面最多跟一个「下一篇」块）。
 警告级（--strict 时算失败）：超长段落（默认 >1200 字）、疑似 ASCII 公式（^ 或 √）、
-  排版格式（有序列表 `1.` 点后缺空格、段落里夹 `$$…$$`、段落内多问未分段、标题跳级）。
+  排版格式（有序列表 `1.` 点后缺空格、段落里夹 `$$…$$`、段落内多问未分段、标题跳级）、
+  配图（图片缺图注 alt、本地 md 里图片文件不存在、线上图片链接不是 assets/…）。
 --check-index：额外检查父文档是否链接了全部容器与叶子文档。
 --dir：不连思源，直接按同一套规则体检本地 work/docs/*.md（写入前先跑）。
 
@@ -40,6 +41,32 @@ ELEMS = [
     ("pitfall", "易错提醒"),
     ("summary", "本篇小结"),
 ]
+
+IMG_RE = re.compile(r'!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
+
+
+def img_warnings(md, img_base=None):
+    """配图告警：缺图注 / 本地图片文件不存在（--dir）/ 线上链接不是 assets/…。"""
+    no_alt, bad_src, missing = 0, 0, []
+    for m in md:
+        for alt, src in IMG_RE.findall(m or ""):
+            if not alt.strip():
+                no_alt += 1
+            if src.startswith(("assets/", "http://", "https://", "data:")):
+                continue
+            if img_base is not None:
+                if not any(os.path.isfile(os.path.join(b, src)) for b in img_base):
+                    missing.append(src)
+            else:
+                bad_src += 1
+    out = []
+    if no_alt:
+        out.append("配图：%d 张图缺图注（alt 应为「图 X-Y 原书图注（教材 p.N）」）" % no_alt)
+    if missing:
+        out.append("配图：本地图片文件不存在 %d 张（%s）" % (len(missing), "、".join(missing[:3])))
+    if bad_src:
+        out.append("配图：%d 处图片链接不是 assets/…（本地路径在思源里打不开）" % bad_src)
+    return out
 
 
 def typo_warnings(bs, md):
@@ -153,7 +180,7 @@ def heading(md):
     return len(m.group(1)), re.sub(r"\s+", " ", m.group(2)).strip()
 
 
-def audit_doc(bs, max_block_chars=1200):
+def audit_doc(bs, max_block_chars=1200, img_base=None):
     issues, warnings = [], []
     md = [(b.get("markdown") or "").strip() for b in bs]
     heads = [heading(m) for m in md]
@@ -262,6 +289,7 @@ def audit_doc(bs, max_block_chars=1200):
             warnings.append("疑似 ASCII 公式（^/√），请改 LaTeX（块 #%d）" % (i + 1))
             break
     warnings.extend(typo_warnings(bs, md))
+    warnings.extend(img_warnings(md, img_base))
     return issues, warnings
 
 
@@ -286,10 +314,12 @@ def run_dir(args):
     if not files:
         raise SystemExit("目录下没有 .md：%s" % args.dir)
     bad = total_warn = 0
+    # 图片链接相对 work/ 写（figures/…）：work 是 docs 的上一级；也兼容直接相对 docs 的写法
+    img_base = [os.path.dirname(os.path.abspath(args.dir)), os.path.abspath(args.dir)]
     for path in files:
         key = os.path.splitext(os.path.basename(path))[0]
         text = open(path, encoding="utf-8").read()
-        issues, warnings = audit_doc(md_to_blocks(text), args.max_block_chars)
+        issues, warnings = audit_doc(md_to_blocks(text), args.max_block_chars, img_base=img_base)
         if warnings:
             total_warn += len(warnings)
             print("WARN %s :: %s" % (key, "; ".join(warnings)))

@@ -1,6 +1,6 @@
 ---
 name: book-tutorial
-description: 为教材/专业书制作思源「精读教程」系列：先确认原文源（主源 + 辅源）/页码口径并抽取带页码标记原文，按 1–4 节切篇并做边界探针，固定八段体例（本篇要解决什么问题 / 核心知识 / 直觉解释 / 例题 / 即学即测 / 易错提醒 / 本篇小结 / 核实记录），按「父文档 → 章容器 → 叶子篇」三层做块级就地写入，成稿按排版格式（空行、列表、公式、表格）检查，写后体例体检、内容真实性核实并出核实报告。当用户说「写某书的精读教程 / 精读笔记 / 补全章节 / 检查教程体例 / 检查排版 / 换本书继续写」时使用。
+description: 为教材/专业书制作思源「精读教程」系列（当用户说「写某书的精读教程 / 精读笔记 / 补全章节 / 检查教程体例 / 检查排版 / 补关键图 / 换本书继续写」时使用）：先确认原文源（主源 + 辅源）/页码口径并抽取带页码标记原文，按 1–4 节切篇并做边界探针，固定八段体例（本篇要解决什么问题 / 核心知识 / 直觉解释 / 例题 / 即学即测 / 易错提醒 / 本篇小结 / 核实记录），按「父文档 → 章容器 → 叶子篇」三层做块级就地写入，关键图从原文主源取图放进正文，成稿按排版格式（空行、列表、公式、表格、配图）检查，写后体例体检、内容真实性核实并出核实报告。
 ---
 
 # 书籍 → 思源「精读教程」
@@ -9,7 +9,7 @@ description: 为教材/专业书制作思源「精读教程」系列：先确认
 
 - 要为某本书（教材、专著）新建、续写、补全「精读教程」并落到思源。
 - 要给已有教程篇做体例体检、补缺项、修格式（含「一段挤成一坨」）。
-- 配套：思源读写细节先读 `siyuan-kernel-ops`（块级 API、quirks）；原文抽取/检索与批量写入用本技能 `scripts/`。
+- 配套：思源读写细节先读 `siyuan-kernel-ops`（块级 API、quirks）；原文抽取与批量写入用本技能 `scripts/`。
 
 ## 开工前：原文源、版本与页码口径
 
@@ -18,7 +18,7 @@ description: 为教材/专业书制作思源「精读教程」系列：先确认
    - **主源**是唯一事实源：所有数字、引文、图号、页码、定义以它为准（有 PDF 时优先 PDF，因为页码可锚定）；定稿前回查主源。
    - **辅源**（如 ima 向量库）只做检索定位、找关键词/缩写、抽检旁证，不能直接当引文；与主源冲突以主源为准并记录。
    - 向量库分片可能有 OCR 错字、跨页截断（如 `terabytes` → `terabetes`），命中片段必须回主源核对原文。
-3. **登记版本与页码口径**：翻 2–3 个样本页校准 `page_offset`，确认 `教材页 = PDF 页 + offset`（或 `教材页 = PDF 页 − N`，统一定成 offset 写入 `book.json`）。把书名、版次/年份、ISBN、总页数、PDF 页数、主/辅源记进 `work/book.json`；不同版本数字不可混用。
+3. **登记版本与页码口径**：翻 2–3 个样本页校准 `page_offset`，确认 `教材页 = PDF 页 + offset`（或 `教材页 = PDF 页 − N`，统一定成 offset 写入 `book.json`）。把书名、版次/年份、ISBN、总页数、PDF 页数、主/辅源记进 `work/book.json`，并写上 `pdf` 或 `pages_dir` 路径（`figures.py` 取图要用）；不同版本数字不可混用。
 4. **排雷**：
    - `createDocWithMd` 的 path 以 `/` 分层级——书名/章名/篇名里的 `/`（如 `I/O`、`TP/PP`）会被拆成额外层级。`push.py` 已自动把段内 `/` 换成全角 `／`；手工建文档也要照做。
    - 行首 `$$…$$` 同一行再接正文（如 `$$…=32$$ 倍。…`）会被思源当成公式块开头，**把该行之后整篇吞进一个公式块**，`createDocWithMd` 仍返回成功。症状：audit 报 `缺 summary` / `缺 核实记录`，块数远少于成稿。预防：独立公式单独成行，后面要接文字改用行内 `$…$`。修复（块级，不整篇覆盖）：改本地 md → `updateBlock` 改坏块前一段 → `deleteBlock` 坏公式块 → `appendBlock` 余下 markdown 重新落块。
@@ -47,6 +47,7 @@ description: 为教材/专业书制作思源「精读教程」系列：先确认
 | 分隔线 | `---` 独占一行，同一位置只一条 | 连续两条 `---` 体检报错 |
 | 表格 | 表头行 + `|---|---|` 分隔行 + 数据行，单元格不换行 | 缺分隔行不渲染为表格，`本篇小结` 的两列表格也认不出 |
 | 封面引用块 | 连续两行 `> 覆盖：…` 与 `> 教材页码：…`（同一引用块） | 分开放会变成两个引用块，体检报缺封面 |
+| 图片 | `![图 X-Y 原书图注（教材 p.N）](figures/<key>_figX-Y.png)` 独占一行、前后空行 | 缺图注看不出是哪张图；绝对路径/`file://` 思源打不开（push 自动传成 `assets/…`） |
 
 ## 文档结构（默认三层：父文档 → 章容器 → 叶子篇）
 
@@ -57,60 +58,7 @@ description: 为教材/专业书制作思源「精读教程」系列：先确认
 
 ## 工作目录与清单（先建工作区，再动笔）
 
-```
-work/
-  book.json         书名/笔记本/父标题/页码 offset/版次/主辅源
-  plan.json         切分方案（唯一结构真源）
-  state.json        思源 doc id（parent_id、chapters、docs）——由 push.py 原子更新，勿手改
-  summaries.json    {key: 一句话摘要}，用于容器链接列表
-  chapters/
-    full.txt        split_pdf.py 输出，页间以 <<<PDFPAGE N>>> 分隔
-    toc.json        原书目录（level/title/pdf_page）
-  docs/<key>.md     叶子篇成稿源文件（写入前先落盘）
-  containers/c<ch:02d>.md   容器总述
-```
-
-`book.json` 示例：
-
-```json
-{
-  "title": "AI Systems Performance Engineering",
-  "notebook_id": "思源笔记本 id",
-  "parent_title": "AI 系统性能工程 · 精读",
-  "page_offset": 28,
-  "edition": "O'Reilly 2025-11 第1版，ISBN …",
-  "total_pages": 1092,
-  "source_primary": "本地 PDF",
-  "source_aux": ["ima:AI infra"],
-  "reading_guide": "（可选）覆盖默认父文档导读段",
-  "units_extra": ["（可选）额外数值单位正则，如 %|°C"]
-}
-```
-
-`plan.json` 示例（列表顺序 = 建议阅读顺序；`ch` 用整数，附录容器用 `0`）：
-
-```json
-[
-  {
-    "ch": 1,
-    "container": "第1章 引言与 AI 系统总览",
-    "docs": [
-      {
-        "key": "c01d1",
-        "num": "1.1-1.2",
-        "name": "1.1-1.2 AI 系统性能工程师 与 DeepSeek 的 680B 参数模型",
-        "p1": 3,
-        "p2": 13,
-        "probe": ["^1\\.1\\s", "^1\\.2\\s"]
-      }
-    ]
-  }
-]
-```
-
-- `p1` / `p2` 是**教材页码**；边界改动后手动更新 `p1`/`p2`。
-- `probe` 可选：正文标题字面带 `num` 节号时可省略，标题不带编号或译文不同时填正则列表（逐条在计划页 ±window 内找首/末节标题）。`probe_result` 由 `probe_boundaries.py --write` 自动写入，不要手写。
-- `state.json` 结构：`{"parent_id": "...", "chapters": {"1": "docid", ..., "0": "docid"}, "docs": {"c01d1": "docid", ...}}`。
+`work/` 下放：`book.json`（书名/版次/页码 offset/主辅源 + `pdf` 或 `pages_dir`）、`plan.json`（切分方案，唯一结构真源；`p1`/`p2` 是教材页，`probe` 可选）、`state.json`（思源 doc id，由 `push.py` 原子更新，勿手改）、`summaries.json`（`{key: 一句话摘要}`）、`chapters/full.txt` 与 `toc.json`、`docs/<key>.md`（叶子篇成稿）、`containers/c<ch:02d>.md`（容器总述）、`figures/`（关键图裁片）。各文件字段与示例（book.json / plan.json / state.json）见 `references/workfiles.md`。
 
 ## 流程：先规划，再逐篇写
 
@@ -125,7 +73,7 @@ work/
    - 跑 `probe_boundaries.py --work work`：按 `num`（或 `doc.probe` 正则）在计划 PDF 页 ±window 内定位首/末节标题页，输出 `OK / CHECK / WARN`；`--write` 写入 `probe_result`。**只有正文标题字面带 `num` 节号时才能自动探针**；若原书标题不带编号（如正文只写 `The AI Systems Performance Engineer`，`1.1` 是教程自编编号）或译文不同，必须在 plan 为该篇填 `probe`（英文原书标题通常可直接抄 `toc.json`，WARN 时脚本也会给出邻近 TOC 候选），附录/清单类同理。
    - `CHECK` 时用 `excerpt.py <p1-1> <p2+1>` 读边界页，手动改 `plan.json` 的 `p1/p2`（必要时吸收跨页条目）；附录/清单类尤其容易多出前一节末条或后一节首条，改完在核实记录注明实际边界。
 4. **逐章（逐篇）撰写与推送**
-   - 一次只写一篇或一小批：`excerpt.py <p1> <p2>` 读原文 → 按体例写 `work/docs/<key>.md` → 在 `summaries.json` 补一句摘要 → `push.py --work work <ch>` 建容器/叶子并追加链接列表（幂等，ID 回写 `state.json`，断点可续）→ 回读校验。写完一篇再进下一篇，不跨篇混写。
+   - 一次只写一篇或一小批：`excerpt.py <p1> <p2>` 读原文 → 关键图用 `figures.py` 取（`--list` 看候选、`--get` 裁出到 `work/figures/`）→ 按体例写 `work/docs/<key>.md` → 在 `summaries.json` 补一句摘要 → `push.py --work work <ch>` 建容器/叶子并追加链接列表（幂等，`figures/…` 自动上传成 `assets/…`，ID 回写 `state.json`，断点可续）→ 回读校验。写完一篇再进下一篇，不跨篇混写。
    - 容器总述提前写进 `work/containers/c<ch:02d>.md`（单段 + 空行 + 末行页码句）。
 5. **收尾**
    - 全部推送后跑 `make_index.py --work work` 生成父文档索引（占位段自动删；已有索引会跳过以防重复）。
@@ -145,6 +93,7 @@ work/
 5. 每节 `## X.Y 节标题`，下面依次：`### 核心知识`（分点 `**（N）标题**：…`，每点一段）→ `### 直觉解释（为什么）` → `### 例题 1（…）`（题干 + `**解答**`）→ `### 即学即测`（编号写成 `1. …`，点后留空格）→ `**参考答案**`（`1. …` 有序列表）→ `### 易错提醒`（无序列表）→ `---`
    - 每个 `## X.Y` 小节都必须有 `### 核心知识`（体检会逐节检查）。
    - 题干分多问时每问单独成段（前后空行），不要紧贴在 `**题干**：` 后面；独立公式 `$$…$$` 单独成块，别塞进段落里（见「排版格式」）。
+   - 关键图（架构/框图/时序/曲线等理解必需的图，每节 0–2 张）：从主源取原图，`![图 X-Y 原书图注（教材 p.N）](figures/<key>_figX-Y.png)` 独占一行、前后空行，放引用它的段落后；取不到图写「原书图 X-Y（p.N）未收录插图」，不重画、不用 AI 图冒充。详见 `references/figures.md`。
    - 例题标注来源：`### 例题 1（原书例题 X.Y）` 或 `### 例题 1（本篇自编）`；自编题面可用自己的数字，但公式口径与推导数据必须与原文一致，并在「核实记录」写明是自编。
 6. `## 本篇小结`：两列表格 `| 主题 | 一句话 |`
 7. `---`
@@ -173,6 +122,8 @@ python "$S\split_pdf.py" "<book.pdf>" work            # 可加 --start N --end N
 python "$S\excerpt.py" --work work 3 13               # 读教材 p3–13
 python "$S\excerpt.py" --work work --find "HBM4"      # 打印 PDF/教材页码 + 匹配行
 python "$S\probe_boundaries.py" --work work --write   # 边界探针，写 probe_result
+python "$S\figures.py" --work work --list 54 56       # 列教材 p54–56 的图注候选
+python "$S\figures.py" --work work --get "图\s*4-14" --key c04d1   # 裁出关键图 → work\figures\
 python "$S\push.py" --work work 1                     # 推送第 1 章（附录用 0；可 --dry-run）
 python "$S\make_index.py" --work work                 # 生成/追加父文档索引（可 --dry-run）
 python "$S\audit_tutorial.py" --dir work\docs         # 写入前离线体检本地 md（不连思源）
@@ -181,13 +132,14 @@ python "$S\verify_numbers.py" --work work --json work/report.json
 ```
 
 - `split_pdf.py` 只读 PDF（PyMuPDF），产出 `chapters/full.txt`（`<<<PDFPAGE n>>>` 分页）与 `toc.json`；`excerpt.py` 按教材页读原文（`--pdf-pages` 按 PDF 页、`--max N` 截断、`--find` 逐页正则定位）。
-- `probe_boundaries.py` 只诊断边界（`--write` 写 `probe_result`），`p1/p2` 人工改；`push.py` 建父文档（无则建）、容器、叶子并追加缺失链接（幂等断点续推，`/` 自动转 `／`）；`make_index.py` 删 `（索引整理中）` / `<!-- 索引占位 -->` 占位段后追加父索引，已有 `## 章节索引` 时跳过。
+- `probe_boundaries.py` 只诊断边界（`--write` 写 `probe_result`），`p1/p2` 人工改；`push.py` 建父文档（无则建）、容器、叶子并追加缺失链接（幂等断点续推，`/` 自动转 `／`，`figures/…` 图片自动上传成 `assets/…`）；`make_index.py` 删 `（索引整理中）` / `<!-- 索引占位 -->` 占位段后追加父索引，已有 `## 章节索引` 时跳过。
+- `figures.py`：`--list` 列图注候选；`--get` 按图注裁图到 `work/figures/`（解析版直接取裁图；PDF 按图注裁区；扫描版配 `--page`+`--rect`）；`--upload` 上传单张到思源 assets（补图用）。规则见 `references/figures.md`。
 - 连接复用 `siyuan-kernel-ops/scripts/sy.py`（同级目录、`SIYUAN_KERNEL_OPS_SCRIPTS`、`~/.agents/skills` 自动找），否则读环境变量 `SIYUAN_URL` / `SIYUAN_TOKEN`。
 
 ## 体检脚本 `audit_tutorial.py`
 
 - 检查：封面引用块（覆盖 + 教材页码）、八要素齐全、**每个 `## X.Y` 小节都有 `### 核心知识`**、要素顺序（问题/直觉/例题/即学即测/易错均在小结前）、`## 本篇小结` 后紧跟**两列**表格、无连续重复 `---`、`核实记录` 在结尾（允许后跟单独「下一篇」块）、存在 `## X.Y` 小节。
-- 警告级（默认只提示，`--strict` 计入失败）：超长段落（默认 >1200 字，可 `--max-block-chars N`）、疑似 ASCII 公式（忽略 `$...$`/`` `...` `` 后的 `^`/`√`）、排版格式：`1.` 点后缺空格（未渲染成列表）、段落里夹 `$$…$$`（公式未单独成块）、段落内 `（1）…` 多问未分段、标题跳级。
+- 警告级（默认只提示，`--strict` 计入失败）：超长段落（默认 >1200 字，可 `--max-block-chars N`）、疑似 ASCII 公式（忽略 `$...$`/`` `...` `` 后的 `^`/`√`）、排版格式：`1.` 点后缺空格（未渲染成列表）、段落里夹 `$$…$$`（公式未单独成块）、段落内 `（1）…` 多问未分段、标题跳级；配图：图片缺图注 alt、`--dir` 下本地图片文件不存在、线上图片链接不是 `assets/…`。
 - `--dir <work/docs>`：写入前离线体检本地 md（不连思源），与线上体检同一套规则；先修到 issues 0 再 `push.py`。
 - `--check-index`：父文档必须链接全部叶子文档（缺失即失败）；未被父文档引用的容器只告警（便于发现路径自动生成层/新增容器）。
 - 容器文档（有子文档的）自动跳过；占位篇仅在含 `【占位】`/`<!-- 占位 -->` 标记，或正文含「占位」且无小结、总块数 ≤2 时跳过。

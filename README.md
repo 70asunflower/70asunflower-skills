@@ -131,7 +131,7 @@ skills/
 | [siyuan-kernel-ops](./siyuan-kernel-ops/) | 通过思源内核 HTTP API 安全检索/读写/批量处理笔记库，含端口漂移、上传、索引滞后等坑位手册 |
 | [siyuan-backup-sync](./siyuan-backup-sync/) | `personal` · 思源笔记数据仓库的 Git 备份/同步工作流，含本机仓库与远端配置 |
 | [siyuan-markdown-formula-formatter](./siyuan-markdown-formula-formatter/) | 思源专用 Markdown/LaTeX 公式排版规范，彻底解决公式渲染失败 |
-| [book-tutorial](./book-tutorial/) | `personal` · 书籍「精读教程」流水线：确认原文源与页码口径（PDF 主源 / ima 等辅源，主辅协议）→ 1–4 节切篇 + 边界探针 → 八段固定体例（本篇要解决什么问题/核心知识/直觉解释/例题/即学即测/易错提醒/本篇小结/核实记录）→ 思源块级就地写入不覆盖手写笔记 → 排版格式与体例体检（audit_tutorial.py）+ 数值核验 |
+| [book-tutorial](./book-tutorial/) | `personal` · 书籍「精读教程」流水线：确认原文源与页码口径（PDF 主源 / ima 等辅源，主辅协议）→ 1–4 节切篇 + 边界探针 → 八段固定体例（本篇要解决什么问题/核心知识/直觉解释/例题/即学即测/易错提醒/本篇小结/核实记录）→ 关键图从主源取图入正文（figures.py，push.py 自动上传到 assets）→ 思源块级就地写入不覆盖手写笔记 → 排版格式与体例体检（audit_tutorial.py）+ 数值核验 |
 | [notion-im-helper](./notion-im-helper/) | `personal` · 通过 IM 向 Notion 添加内容（支持闪念速记、待办、图文与 8+1 Life OS），含个人页映射配置 |
 
 ### 工程与项目 — 项目脚手架、代码修改、CAD、工具链维护

@@ -5,10 +5,12 @@ Order: SIYUAN_KERNEL_OPS_SCRIPTS env -> sibling ``siyuan-kernel-ops/scripts/sy.p
 -> ``~/.agents/skills/siyuan-kernel-ops/scripts`` -> env ``SIYUAN_URL`` / ``SIYUAN_TOKEN``.
 """
 import json
+import mimetypes
 import os
 import sys
 import urllib.error
 import urllib.request
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -43,6 +45,42 @@ def _fallback_call(base, token, path, payload=None, timeout=30):
     if out.get("code") != 0:
         raise RuntimeError("SiYuan API error at %s: %s" % (path, out.get("msg")))
     return out.get("data")
+
+
+def upload_asset(base, token, filepath, timeout=60):
+    """Upload one local file via /api/asset/upload (multipart field file[]).
+
+    Returns the asset path from succMap (e.g. ``assets/name-20261218....png``).
+    Raises if succMap is empty: SiYuan returns an empty succMap for an identical
+    re-upload, so ``code == 0`` alone does not mean a usable asset path.
+    """
+    filename = os.path.basename(filepath)
+    with open(filepath, "rb") as f:
+        payload = f.read()
+    ctype = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    boundary = "----doubaowork" + uuid.uuid4().hex
+    body = b"".join([
+        ("--%s\r\n" % boundary).encode("utf-8"),
+        ('Content-Disposition: form-data; name="file[]"; filename="%s"\r\n' % filename).encode("utf-8"),
+        ("Content-Type: %s\r\n\r\n" % ctype).encode("utf-8"),
+        payload,
+        ("\r\n--%s--\r\n" % boundary).encode("utf-8"),
+    ])
+    req = urllib.request.Request(base.rstrip("/") + "/api/asset/upload", data=body, method="POST")
+    req.add_header("Authorization", "Token " + token)
+    req.add_header("Content-Type", "multipart/form-data; boundary=%s" % boundary)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError("SiYuan HTTP %s at /api/asset/upload" % exc.code) from exc
+    if out.get("code") != 0:
+        raise RuntimeError("SiYuan asset/upload error: %s" % out.get("msg"))
+    data = out.get("data") or {}
+    succ = data.get("succMap") or {}
+    if not succ:
+        raise RuntimeError("asset/upload 未返回 succMap（同名或同内容文件可能已存在）: %s" % data)
+    return list(succ.values())[0]
 
 
 def load_kernel():

@@ -18,12 +18,13 @@ link list is appended to the container. state.json is written atomically after e
 import argparse
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-from siyuan_conn import load_kernel  # noqa: E402
+from siyuan_conn import load_kernel, upload_asset  # noqa: E402
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -49,9 +50,30 @@ def path_seg(text):
     return str(text).replace("/", "／").strip()
 
 
+IMAGE_RE = re.compile(r'!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
+
+
+def upload_local_images(md, work, kernel):
+    """Upload images referenced as local files (e.g. figures/x.png) to SiYuan assets and rewrite links."""
+    def repl(m):
+        alt, target = m.group(1), m.group(2)
+        if target.startswith(("assets/", "http://", "https://", "data:")):
+            return m.group(0)
+        path = os.path.normpath(os.path.join(work, target))
+        if not os.path.isfile(path):
+            raise SystemExit("图片不存在：%s（md 链接 %s）" % (path, target))
+        asset = kernel.upload(path)
+        print("  uploaded %s -> %s" % (target, asset))
+        return "![%s](%s)" % (alt, asset)
+    return IMAGE_RE.sub(repl, md)
+
+
 class Kernel:
     def __init__(self, base, token, call):
         self.base, self.token, self.call = base, token, call
+
+    def upload(self, path):
+        return upload_asset(self.base, self.token, path)
 
     def create_doc(self, notebook, path, md):
         return self.call(self.base, self.token, "/api/filetree/createDocWithMd",
@@ -135,6 +157,7 @@ def main():
             state["docs"].setdefault(key, "(new:" + key + ")")
             continue
         md = open(md_path, encoding="utf-8").read().strip()
+        md = upload_local_images(md, work, kernel)
         did = kernel.create_doc(notebook, "/%s/%s/%s" % (parent_title, container_name, path_seg(d["name"])), md)
         state["docs"][key] = did
         save_json(state_path, state)
