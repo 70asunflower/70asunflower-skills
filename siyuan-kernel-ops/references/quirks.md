@@ -1,4 +1,4 @@
-# SiYuan Kernel API Quirks (Q1–Q29)
+# SiYuan Kernel API Quirks (Q1–Q30)
 
 Every entry below cost real debugging or real data loss. Each is a **still-current behaviour**, not a changelog. Load this file whenever hitting an API failure, silent no-op, or whole-document surgery edge case.
 
@@ -10,6 +10,7 @@ Every entry below cost real debugging or real data loss. Each is a **still-curre
 - Q16–Q20: Container vs leaf reads, post-reload timeout, write parameters, leading empty `p`, concurrent user edits
 - Q21–Q25: Post-create SQL index lag, export footnote expansion, local md vs live images, child docs vs blocks, transaction payloads
 - Q26–Q29: `accessAuthCode` vs `api.token` & workspace discovery, SQL schema/aggregate traps, dead `changeSort`, stale base rolls the doc back
+- Q30: Batch in-place text expansion (缩写首现补全称) — SQL row cap, kramdown attribute line, ambiguous gloss, dual-sense acronyms
 
 ---
 
@@ -148,3 +149,13 @@ A base is either (a) an `exportMdContent` taken inside this operation — the on
 4. Never "repair" a loss by re-inserting your older blocks. Some of the live content may be what the user deliberately deleted; compare the newest `history/<ts>-update/…/<doc>.sy` before restoring anything.
 5. Post-write, `verify_markers(..., before=counts)` asserts assets, block refs and headings did not decrease; on a full rewrite also `structure_report()` (Q22).
 6. If you cannot tell which of two versions is newer, or which doc the user means, stop and ask. Picking the version that reads better is how notes get lost.
+
+**Q30 · Batch in-place text expansion (e.g. 「缩写首现补全称」) has its own five traps.** All five hit on a single 87-doc run; none is visible from a successful `code:0`.
+
+1. **`/api/query/sql` silently caps rows.** `SELECT … WHERE type='p' AND markdown LIKE '%（%'` over the whole library (35 505 rows) returned **64** — no error, no `LIMIT`. Any full-library audit built on one query sees ~0.2% of the data and reports "全部正常". Always paginate with explicit `LIMIT/OFFSET` and assert `len(page) < step` to stop.
+2. **`getBlockKramdown` returns a trailing attribute line.** The reply is `…正文…\n{: id="2026…" updated="2026…"}`, so an equality check against your intended markdown fails for every block and a whole batch reports `fail=327` although all 327 writes succeeded. Strip lines starting with `{:` (and collapse whitespace) before comparing — or compare against `getChildBlocks` children `markdown` (Q2).
+3. **`ABBR（中文注）` is ambiguous — do not reorder it.** The gloss may be the term's Chinese name (`ISA（指令集架构）`) or a *feature description* (`SIMD（短、固定）`, `GPU（海量线程）`, `CPU（各 2 lane）`). Rewriting the latter as `短、固定（single-instruction multiple-data，SIMD）` produces nonsense in 11 blocks. Branch on the gloss: equal/variant of the Chinese name → `中文名（English，ABBR）`; otherwise keep the abbreviation first → `ABBR（English，中文名；原注文）`.
+4. **Dual-sense acronyms must be excluded, not guessed.** `MIPS` (MIPS the architecture / millions of instructions per second), `CAS` (column address strobe / compare-and-swap), `NUMA` used as 「目录」, `ATM` (network tech / 取款机), `PC` (personal computer / program counter) — in this library most occurrences contradicted the dictionary sense, so each needed a context revert. Keep them out of the auto-dictionary; if one must be expanded, decide per block from surrounding words (`R4000`, `ISA`, `取钱例` are the tells).
+5. **`re.escape` breaks multi-word patterns on Python 3.13** (space → `\ `), and a later `.replace('\-', '[\s\-]?')` silently destroys `[\s\-]+`. Split the phrase on `[\s\-]+`, escape each word, and re-join with `[\s\-]+` when matching a book's full name against OCR text.
+
+Operational rule: run the rewrite as **read-only plan → per-block write → read-back → whole-library audit**, and audit by re-scanning for *remaining* bare abbreviations (should reach 0) instead of trusting the write log's counts.
