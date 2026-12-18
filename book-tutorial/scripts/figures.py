@@ -25,6 +25,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+from pagemap import to_pdf, to_printed  # noqa: E402
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -118,7 +119,7 @@ def img_file_for(pages_dir, page, blk):
     return None
 
 
-def list_parsed(rows, pages_dir, pdf_lo, pdf_hi, offset):
+def list_parsed(rows, pages_dir, pdf_lo, pdf_hi, book):
     by_page = {}
     for r in rows:
         try:
@@ -137,7 +138,7 @@ def list_parsed(rows, pages_dir, pdf_lo, pdf_hi, offset):
             f = img_file_for(pages_dir, pg, fig)
             cap = re.sub(r"\s+", " ", (t.get("content") or "").strip())[:64]
             tail = os.path.basename(f) if f else "(未找到图块，用 --page --rect 手工裁)"
-            print("教材 p%-4d | PDF p%-4d | %s | %s" % (pg - offset, pg, cap, tail))
+            print("教材 p%-4d | PDF p%-4d | %s | %s" % (to_printed(book, pg), pg, cap, tail))
             hits += 1
     print("hits: %d figure caption(s)" % hits)
     return hits
@@ -168,7 +169,7 @@ def page_lines(page):
     return out
 
 
-def list_pdf(doc, pdf_lo, pdf_hi, offset):
+def list_pdf(doc, pdf_lo, pdf_hi, book):
     hits, chars = 0, 0
     for pdf_page in range(max(1, pdf_lo), min(doc.page_count, pdf_hi) + 1):
         page = doc.load_page(pdf_page - 1)
@@ -176,7 +177,7 @@ def list_pdf(doc, pdf_lo, pdf_hi, offset):
         for txt in page_lines(page):
             if CAP_HEAD_RE.match(txt):
                 print("教材 p%-4d | PDF p%-4d | %s"
-                      % (pdf_page - offset, pdf_page, re.sub(r"\s+", " ", txt)[:64]))
+                      % (to_printed(book, pdf_page), pdf_page, re.sub(r"\s+", " ", txt)[:64]))
                 hits += 1
     if chars < 200:
         print("提示：这几页几乎没有文本层（扫描版 PDF）——改用解析版 pages_dir，或 --page N --rect x0,y0,x1,y1 手工框选")
@@ -245,7 +246,7 @@ def emit(cap, tp, out, args, note=""):
         print("![图 %s 原书图注（教材 p%s）](figures/%s)   ← 把图注补全" % (num, tp if tp is not None else "N", base))
 
 
-def get_parsed(rows, pages_dir, work, pat, args, offset):
+def get_parsed(rows, pages_dir, work, pat, args, book):
     hits = [r for r in rows if r.get("label") == "figure_title" and pat.search(r.get("content") or "")]
     if not hits:
         return False
@@ -261,15 +262,15 @@ def get_parsed(rows, pages_dir, work, pat, args, offset):
     ext = os.path.splitext(f)[1].lower() or ".jpg"
     out = out_path(work, args.key, figure_no(cap) or "x", ext)
     shutil.copyfile(f, out)
-    emit(cap, pg - offset, out, args)
+    emit(cap, to_printed(book, pg), out, args)
     return True
 
 
-def get_pdf(fitz, doc, work, pat, args, offset):
+def get_pdf(fitz, doc, work, pat, args, book):
     if args.rect:
         if args.page is None:
             raise SystemExit("--rect 需要配 --page（教材页；加了 --pdf-pages 则是 PDF 页）")
-        pdf_page = args.page if args.pdf_pages else args.page + offset
+        pdf_page = args.page if args.pdf_pages else to_pdf(book, args.page)
         if not (1 <= pdf_page <= doc.page_count):
             raise SystemExit("页码超出范围：PDF 共 %d 页" % doc.page_count)
         page = doc.load_page(pdf_page - 1)
@@ -298,7 +299,7 @@ def get_pdf(fitz, doc, work, pat, args, offset):
     out = out_path(work, args.key, num, ".png")
     pix = page.get_pixmap(clip=clip, matrix=fitz.Matrix(args.zoom, args.zoom))
     pix.save(out)
-    emit(text, pno - offset, out, args, note="%dx%d px" % (pix.width, pix.height))
+    emit(text, to_printed(book, pno), out, args, note="%dx%d px" % (pix.width, pix.height))
     return True
 
 
@@ -339,7 +340,7 @@ def main():
 
     work = os.path.abspath(args.work)
     book = load_book(work)
-    offset = 0 if args.pdf_pages else int(book.get("page_offset", 0) or 0)
+    pgbook = {"page_offset": 0} if args.pdf_pages else book
     pdf_path = resolve_path(work, args.pdf or book.get("pdf") or "")
     pages_dir = resolve_path(work, args.pages_dir or book.get("pages_dir") or "")
     if pdf_path and not os.path.isfile(pdf_path):
@@ -358,13 +359,13 @@ def main():
         if args.pdf_pages:
             lo, hi = p1, p2
         else:
-            lo, hi = p1 + offset, p2 + offset
+            lo, hi = to_pdf(pgbook, p1), to_pdf(pgbook, p2)
         if use_pages:
             rows = load_blocks(pages_dir)
-            list_parsed(rows, pages_dir, lo, hi, offset)
+            list_parsed(rows, pages_dir, lo, hi, pgbook)
         elif pdf_path:
             fitz, doc = load_pdf(pdf_path)
-            list_pdf(doc, lo, hi, offset)
+            list_pdf(doc, lo, hi, pgbook)
         else:
             raise SystemExit("book.json 里没有 pdf 或 pages_dir；用 --pdf / --pages-dir 指定")
 
@@ -373,12 +374,12 @@ def main():
         done = False
         if use_pages:
             rows = load_blocks(pages_dir)
-            done = get_parsed(rows, pages_dir, work, pat, args, offset)
+            done = get_parsed(rows, pages_dir, work, pat, args, pgbook)
             if not done:
                 print("解析版 blocks 里没找到匹配的 figure_title：%s（改试 PDF 或 --page --rect）" % args.get)
         if not done and pdf_path:
             fitz, doc = load_pdf(pdf_path)
-            done = get_pdf(fitz, doc, work, pat, args, offset)
+            done = get_pdf(fitz, doc, work, pat, args, pgbook)
             if not done:
                 print("PDF 里也没找到匹配的图注：%s（先 --list 看候选，或用 --page --rect 手工框选）" % args.get)
         elif not done and args.rect:

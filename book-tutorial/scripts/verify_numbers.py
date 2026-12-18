@@ -27,6 +27,11 @@ import os
 import re
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from pagemap import to_pdf  # noqa: E402
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -96,8 +101,8 @@ def main():
             body = strip_tail(text)
             p1 = int(d.get("actual_p1") or d.get("p1") or 0)
             p2 = int(d.get("actual_p2") or d.get("p2") or 0)
-            lo = max(1, p1 + offset - args.window)
-            hi = min(max_pdf, p2 + offset + args.window) if max_pdf else p2 + offset + args.window
+            lo = max(1, to_pdf(book, p1) - args.window)
+            hi = min(max_pdf, to_pdf(book, p2) + args.window) if max_pdf else to_pdf(book, p2) + args.window
             source = norm(" ".join(pages.get(pg, "") for pg in range(lo, hi + 1)))
             pairs = [(m.group(0).strip(), m.group(2)) for m in unit_pat.finditer(body)]
             pairs += [(m.group(0).strip(), "") for m in big_pat.finditer(body)]

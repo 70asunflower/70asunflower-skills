@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from siyuan_conn import load_kernel  # noqa: E402
+from pagemap import to_pdf  # noqa: E402
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -89,8 +90,12 @@ def main():
         total = sum(len(e.get("docs", [])) for e in plan)
         span = ""
         if pages:
-            span = "教材 p%d–%d（PDF p%d–%d，教材页 = PDF 页 − %d）。" % (
-                min(pages), max(pages), min(pages) + offset, max(pages) + offset, offset)
+            if book.get("page_map"):
+                span = "教材 p%d–%d（PDF p%d–%d）。" % (
+                    min(pages), max(pages), to_pdf(book, min(pages)), to_pdf(book, max(pages)))
+            else:
+                span = "教材 p%d–%d（PDF p%d–%d，教材页 = PDF 页 − %d）。" % (
+                    min(pages), max(pages), min(pages) + offset, max(pages) + offset, offset)
         guide = ("全书分为 %d 个章节容器，共 %d 篇精读。%s每篇固定八段体例：%s；"
                  "每章先读容器页（总述 + 篇目链接与一句话摘要），再按顺序逐篇精读。"
                  % (n_ch, total, span,
@@ -107,7 +112,8 @@ def main():
         for d in e.get("docs", []):
             if "p1" in d and "p2" in d:
                 ps += [int(d["p1"]), int(d["p2"])]
-        p_txt = "｜教材 p%d–%d（PDF p%d–%d）" % (min(ps), max(ps), min(ps) + offset, max(ps) + offset) if ps else ""
+        p_txt = "｜教材 p%d–%d（PDF p%d–%d）" % (
+            min(ps), max(ps), to_pdf(book, min(ps)), to_pdf(book, max(ps))) if ps else ""
         lines.append("- ((%s \"%s\"))｜%d 篇%s" % (cid, e["container"], len(dids), p_txt))
         for d in e.get("docs", []):
             did = docs_state.get(d["key"])

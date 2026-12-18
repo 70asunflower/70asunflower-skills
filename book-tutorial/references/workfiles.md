@@ -34,6 +34,7 @@
 ```
 
 - `page_offset`：PDF 页 = 教材页 + offset（等价于 教材页 = PDF 页 − offset）。
+- `page_map`（可选）：PDF 删过空白页、offset 分段漂移时用，写 `[[教材页起点, PDF页起点], …]` 锚点表（按教材页升序）；有它时脚本忽略 `page_offset`，按锚点分段换算（`scripts/pagemap.py`）。
 - `pdf`：数字版 PDF 路径（有文本层，`figures.py` 按图注文字裁图）。扫描版 PDF 无文本层，改用 `pages_dir` 或 `--page` + `--rect`。
 - `pages_dir`：解析版 pages 目录（PaddleOCR-VL 的 `pages/`；同级或上级有 `blocks.jsonl`，每页 `imgs/` 存裁图）。
 - `reading_guide` / `units_extra` 可选；`units_extra` 给 `verify_numbers.py` 补数值单位正则。

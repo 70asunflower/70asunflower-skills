@@ -19,6 +19,11 @@ import os
 import re
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from pagemap import to_pdf, to_printed  # noqa: E402
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -78,7 +83,7 @@ def main():
                 print("[SKIP] %-7s 缺少 p1/p2" % key)
                 warn += 1
                 continue
-            pdf_start, pdf_end = p1 + offset, p2 + offset
+            pdf_start, pdf_end = to_pdf(book, p1), to_pdf(book, p2)
             lo = max(1, pdf_start - args.window)
             hi = min(max_pdf, pdf_end + args.window) if max_pdf else pdf_end + args.window
             pats = doc_patterns(doc)
@@ -120,8 +125,8 @@ def main():
                 check += 1
             tail = ("  <-- " + "; ".join(issues)) if issues else ""
             print("[%s] %-7s %s｜首节 %s @PDF p%d（教材 p%d）｜末节 %s @PDF p%d（教材 p%d）｜计划 PDF p%d–%d%s"
-                  % (status, key, container, start_label, start_pg, start_pg - offset,
-                     end_label, end_pg, end_pg - offset, pdf_start, pdf_end, tail))
+                  % (status, key, container, start_label, start_pg, to_printed(book, start_pg),
+                     end_label, end_pg, to_printed(book, end_pg), pdf_start, pdf_end, tail))
             if args.verbose and issues:
                 print("       提示：用 excerpt.py %d %d 查看边界页，确认后手动改 plan.json 的 p1/p2。"
                       % (p1 - 1, p2 + 1))

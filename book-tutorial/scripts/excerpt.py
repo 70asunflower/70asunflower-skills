@@ -17,6 +17,11 @@ import os
 import re
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from pagemap import to_pdf, to_printed  # noqa: E402
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -42,10 +47,10 @@ def load_work(work):
     return work, book, pages, offset
 
 
-def cmd_range(args, pages, offset):
+def cmd_range(args, book, pages, offset):
     out = []
     for page in range(args.p1, args.p2 + 1):
-        pdf_page = page if args.pdf_pages else page + offset
+        pdf_page = page if args.pdf_pages else to_pdf(book, page)
         label = page
         out.append("\n<<<p%d>>>\n%s" % (label, pages.get(pdf_page, "")))
     text = "".join(out)
@@ -56,7 +61,7 @@ def cmd_range(args, pages, offset):
         sys.stderr.write("\n[excerpt] 该范围没有文本；检查 page_offset 或使用 --pdf-pages。\n")
 
 
-def cmd_find(args, pages, offset):
+def cmd_find(args, book, pages, offset):
     flags = re.MULTILINE | (re.I if args.ignore_case else 0)
     try:
         pat = re.compile(args.find, flags)
@@ -74,7 +79,7 @@ def cmd_find(args, pages, offset):
             if pat.search(ln):
                 line = ln.strip()
                 break
-        book_page = pdf_page - offset
+        book_page = to_printed(book, pdf_page)
         sys.stdout.write("PDF p%-4d | 教材 p%-4d | %s\n" % (pdf_page, book_page, line[:120]))
         if hits >= args.limit:
             sys.stdout.write("...（达到 --limit %d，先显示前 %d 条）\n" % (args.limit, args.limit))
@@ -95,11 +100,11 @@ def main():
     args = ap.parse_args()
     work, book, pages, offset = load_work(args.work)
     if args.find:
-        cmd_find(args, pages, offset)
+        cmd_find(args, book, pages, offset)
         return
     if args.p1 is None or args.p2 is None:
         ap.error("给 <p1> <p2>，或使用 --find <regex>")
-    cmd_range(args, pages, offset)
+    cmd_range(args, book, pages, offset)
 
 
 if __name__ == "__main__":
