@@ -3,61 +3,160 @@
 """精读教程体例体检（只读，不改任何块）。
 
 用法：
-    python audit_tutorial.py --parent <父文档id>     # 扫父文档下全部子文档
-    python audit_tutorial.py --ids id1,id2,id3       # 指定若干篇
+    python audit_tutorial.py --parent <父文档id> [--check-index] [--strict]
+    python audit_tutorial.py --ids id1,id2,id3 [--strict]
 
-检查每篇：八要素是否齐（problem / intuition / example / quiz / pitfall / summary / 核实记录）、
-本篇小结是否紧跟表格、有无连续重复 `---`、核实记录是否在结尾。
-有缺项退出码 1。
+检查每篇：
+  封面引用块（覆盖 + 教材页码）、八要素齐全、【每个 ## 小节】都有 ### 核心知识、
+  要素顺序（问题/直觉/例题/即学即测/易错都在小结之前）、小结后紧跟两列表格、
+  无连续重复 `---`、核实记录在结尾（后面最多跟一个「下一篇」块）。
+警告级（--strict 时算失败）：超长段落（默认 >900 字）、疑似 ASCII 公式（^ 或 √）。
+--check-index：额外检查父文档是否链接了全部容器与叶子文档。
+
+退出码：有 issues（或 --strict 下有 warnings）时为 1。
 """
-
 import argparse
 import json
 import os
+import re
 import sys
-import urllib.error
-import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from siyuan_conn import load_kernel  # noqa: E402
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
 ELEMS = [
-    ("problem", "## 本篇要解决什么问题"),
-    ("intuition", "### 直觉解释"),
-    ("example", "### 例题"),
-    ("quiz", "### 即学即测"),
-    ("pitfall", "### 易错提醒"),
-    ("summary", "## 本篇小结"),
+    ("problem", "本篇要解决什么问题"),
+    ("intuition", "直觉解释"),
+    ("example", "例题"),
+    ("quiz", "即学即测"),
+    ("pitfall", "易错提醒"),
+    ("summary", "本篇小结"),
 ]
 
 
-def _load():
-    """优先复用 siyuan-kernel-ops/scripts/sy.py；找不到时读环境变量 SIYUAN_URL/SIYUAN_TOKEN。"""
-    for cand in (
-        os.path.join(HERE, "..", "..", "siyuan-kernel-ops", "scripts"),
-        os.path.join(HERE, "..", "siyuan-kernel-ops", "scripts"),
-    ):
-        if os.path.isfile(os.path.join(cand, "sy.py")):
-            sys.path.insert(0, os.path.abspath(cand))
-            from sy import connect, call  # type: ignore
+def heading(md):
+    """Return (level, normalized_text) if the block is a markdown heading, else (None, None)."""
+    first = (md or "").strip().split("\n", 1)[0].strip()
+    m = re.match(r"^(#{1,6})\s*(.*?)\s*#*\s*$", first)
+    if not m:
+        return None, None
+    return len(m.group(1)), re.sub(r"\s+", " ", m.group(2)).strip()
 
-            base, token = connect()
-            return base, token, call
 
-    base = os.environ.get("SIYUAN_URL", "http://127.0.0.1:6806").rstrip("/")
-    token = os.environ.get("SIYUAN_TOKEN", "")
+def audit_doc(bs, max_block_chars=900):
+    issues, warnings = [], []
+    md = [(b.get("markdown") or "").strip() for b in bs]
+    heads = [heading(m) for m in md]
 
-    def call(b, t, path, payload=None):
-        body = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(b + path, data=body, method="POST")
-        req.add_header("Authorization", "Token " + t)
-        req.add_header("Content-Type", "application/json; charset=utf-8")
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            out = json.loads(resp.read().decode("utf-8"))
-        if out.get("code") != 0:
-            raise RuntimeError("%s: %s" % (path, out.get("msg")))
-        return out.get("data")
+    # 1. cover blockquote
+    first = next((i for i, m in enumerate(md) if m), None)
+    cover_ok = False
+    if first is not None:
+        m0 = md[first]
+        if (bs[first].get("type") == "b" or m0.startswith(">")) and "覆盖" in m0 and "教材页码" in m0:
+            cover_ok = True
+    if not cover_ok:
+        issues.append("缺封面引用块（> 覆盖… + 教材页码…）")
 
-    return base, token, call
+    # 2. required headings
+    def idx_of(prefix):
+        for i, (lv, tx) in enumerate(heads):
+            if tx and tx.startswith(prefix):
+                return i
+        return -1
+
+    for key, prefix in ELEMS:
+        if idx_of(prefix) < 0:
+            issues.append("缺 " + key)
+    core_idx = idx_of("核心知识")
+    if core_idx < 0:
+        issues.append("缺 核心知识")
+
+    # 3. section headings and their 核心知识
+    summ_idx = idx_of("本篇小结")
+    problem_idx = idx_of("本篇要解决什么问题")
+    section_idxs = []
+    for i, (lv, tx) in enumerate(heads):
+        if lv == 2 and tx and not tx.startswith("本篇要解决什么问题") and not tx.startswith("本篇小结"):
+            section_idxs.append(i)
+    if not section_idxs:
+        issues.append("缺 ## X.Y 小节标题")
+    for si in section_idxs:
+        nxt = next((j for j, (lv, tx) in enumerate(heads) if j > si and lv == 2), len(bs))
+        has_core = any(heads[j][0] == 3 and heads[j][1] and heads[j][1].startswith("核心知识")
+                       for j in range(si + 1, nxt))
+        if not has_core:
+            issues.append("小节「%s」缺 ### 核心知识" % (heads[si][1] or "")[:24])
+
+    # 4. order
+    if problem_idx >= 0 and section_idxs and problem_idx > section_idxs[0]:
+        issues.append("本篇要解决什么问题不在第一个小节之前")
+    if summ_idx >= 0:
+        for key, prefix in ELEMS:
+            if key == "summary":
+                continue
+            idx = idx_of(prefix)
+            if idx > summ_idx:
+                issues.append("%s 在小结之后" % key)
+        nxt = bs[summ_idx + 1] if summ_idx + 1 < len(bs) else None
+        nxt_md = (nxt.get("markdown") or "").strip() if nxt else ""
+        is_table = bool(nxt) and (nxt.get("type") == "t" or nxt_md.startswith("|"))
+        if not is_table:
+            issues.append("本篇小结后没有表格")
+        else:
+            first_row = next((ln for ln in nxt_md.splitlines() if ln.strip().startswith("|")), "")
+            cells = [c for c in first_row.strip().strip("|").split("|")]
+            if len(cells) != 2:
+                issues.append("本篇小结不是两列表格（检测到 %d 列）" % len(cells))
+
+    # 5. duplicate ---
+    dup = False
+    for i in range(1, len(bs)):
+        a = (bs[i - 1].get("type") == "tb") or md[i - 1] == "---"
+        b = (bs[i].get("type") == "tb") or md[i] == "---"
+        if a and b:
+            dup = True
+            break
+    if not dup:
+        for m in md:
+            if re.search(r"(?m)^---\s*$\s*(?:\n^---\s*$)+", m):
+                dup = True
+                break
+    if dup:
+        issues.append("连续重复 ---")
+
+    # 6. 核实记录 at end (optional trailing 下一篇 block allowed)
+    rec_idx = [i for i, m in enumerate(md) if "核实记录" in m]
+    if not rec_idx:
+        issues.append("缺 核实记录")
+    else:
+        last = rec_idx[-1]
+        trailing = [m for m in md[last + 1:] if m]
+        bad_tail = [m for m in trailing if "下一篇" not in m.split("\n", 1)[0]]
+        if bad_tail:
+            issues.append("核实记录不在结尾")
+
+    # warnings: 一段挤成一坨 / ASCII formulas (ignore $...$ LaTeX and `code`)
+    max_seen = 0
+    for b, m in zip(bs, md):
+        if b.get("type") == "p" and "核实记录" not in m:  # 核实记录 是收尾台账，不按正文长段告警
+            plain = re.sub(r"\*\*|\*", "", m)
+            max_seen = max(max_seen, len(plain))
+    if max_seen > max_block_chars:
+        warnings.append("存在超长段落（最长 %d 字 > %d）" % (max_seen, max_block_chars))
+    for i, m in enumerate(md):
+        stripped = re.sub(r"\$\$.*?\$\$", "", m, flags=re.S)
+        stripped = re.sub(r"\$[^$\n]*\$", "", stripped)
+        stripped = re.sub(r"`[^`\n]*`", "", stripped)
+        if re.search(r"\d\s*\^\s*\d", stripped) or "√" in stripped:
+            warnings.append("疑似 ASCII 公式（^/√），请改 LaTeX（块 #%d）" % (i + 1))
+            break
+    return issues, warnings
 
 
 def child_docs(call, base, token, parent):
@@ -74,72 +173,76 @@ def child_docs(call, base, token, parent):
     return [(r["id"], r.get("hpath") or r.get("content") or r["id"]) for r in rows]
 
 
-def audit_doc(bs):
-    issues = []
-    md = [(b.get("markdown") or "").strip() for b in bs]
-
-    summ_idx = next((i for i, m in enumerate(md) if m.startswith("## 本篇小结")), -1)
-    for key, prefix in ELEMS:
-        if not any(m.startswith(prefix) for m in md):
-            issues.append("缺 " + key)
-    if summ_idx >= 0:
-        nxt = bs[summ_idx + 1] if summ_idx + 1 < len(bs) else None
-        if not nxt or nxt["type"] != "t":
-            issues.append("本篇小结后没有表格")
-        for key, prefix in ELEMS:
-            if key == "summary":
-                continue
-            idx = next((i for i, m in enumerate(md) if m.startswith(prefix)), -1)
-            if idx > summ_idx:
-                issues.append("%s 在小结之后" % key)
-    for i in range(1, len(bs)):
-        if bs[i]["type"] == "tb" and bs[i - 1]["type"] == "tb":
-            issues.append("连续重复 ---")
-            break
-    tail = md[-2:] if len(md) >= 2 else md
-    if not any("核实记录" in m for m in md):
-        issues.append("缺 核实记录")
-    elif not any("核实记录" in m for m in tail):
-        issues.append("核实记录不在结尾")
-    return issues
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--parent", help="父文档 id：扫它下面全部子文档")
     ap.add_argument("--ids", help="逗号分隔的文档 id")
+    ap.add_argument("--strict", action="store_true", help="警告也按失败计")
+    ap.add_argument("--check-index", action="store_true", help="父文档模式下检查索引是否链接全部容器/叶子")
+    ap.add_argument("--max-block-chars", type=int, default=1200)
     args = ap.parse_args()
     if not args.parent and not args.ids:
         ap.error("给 --parent 或 --ids")
 
-    base, token, call = _load()
+    base, token, call = load_kernel()
     if args.ids:
         docs = [(x.strip(), x.strip()) for x in args.ids.split(",") if x.strip()]
     else:
         docs = child_docs(call, base, token, args.parent)
 
-    # 父文档扫描会同时列出容器文档（有子文档）与占位篇：容器跳过，占位篇只提示
+    # 容器文档（有子文档）跳过；占位篇只跳过带显式占位标记或 ≤2 块的占位文档
     hp = {d[1] for d in docs}
     containers = {d[1] for d in docs if any(o != d[1] and o.startswith(d[1] + "/") for o in hp)}
-    bad = skipped = 0
+    bad = warn_docs = skipped = total_warn = 0
     for did, label in docs:
         if label in containers:
             skipped += 1
             continue
         bs = call(base, token, "/api/block/getChildBlocks", {"id": did}) or []
         md_all = " ".join((b.get("markdown") or "") for b in bs)
-        if "占位" in md_all and not any(
-            (b.get("markdown") or "").strip().startswith("## 本篇小结") for b in bs
-        ):
+        has_summary = any(heading((b.get("markdown") or ""))[1] == "本篇小结" for b in bs)
+        is_placeholder = ("【占位】" in md_all or "<!-- 占位 -->" in md_all
+                          or ("占位" in md_all and not has_summary and len(bs) <= 2))
+        if is_placeholder:
             skipped += 1
             print("SKIP %s %s :: 占位篇" % (did, label))
             continue
-        issues = audit_doc(bs)
+        issues, warnings = audit_doc(bs, args.max_block_chars)
+        if warnings:
+            warn_docs += 1
+            total_warn += len(warnings)
+            print("WARN %s %s :: %s" % (did, label, "; ".join(warnings)))
         if issues:
             bad += 1
             print("FAIL %s %s :: %s" % (did, label, "; ".join(issues)))
-    print("total %d, audited %d, skipped %d, issues %d" % (len(docs), len(docs) - skipped, skipped, bad))
-    return 1 if bad else 0
+
+    index_issues = 0
+    if args.parent and args.check_index:
+        parent_md = "\n".join((b.get("markdown") or "")
+                              for b in (call(base, token, "/api/block/getChildBlocks", {"id": args.parent}) or []))
+        container_names = {d[1] for d in docs if d[1] in containers}
+        leaf_docs = [(i, hp) for i, hp in docs if hp not in containers]
+        missing_refs = [i for i, _ in leaf_docs if i not in parent_md]
+        by_hp = {hp_: i for i, hp_ in docs}
+        miss_cont = [by_hp[hp_] for hp_ in container_names if by_hp.get(hp_) and by_hp[hp_] not in parent_md]
+        if missing_refs:
+            index_issues = len(missing_refs)
+            print("FAIL parent-index :: 父文档缺少 %d 个叶子引用（前几个：%s）"
+                  % (len(missing_refs), missing_refs[:6]))
+        else:
+            print("parent-index OK: %d/%d containers, %d/%d leaves referenced"
+                  % (len(container_names) - len(miss_cont), len(container_names),
+                     len(leaf_docs), len(leaf_docs)))
+        if miss_cont:
+            print("WARN parent-index :: %d 个含子文档的容器未在父文档引用（可能是新增容器或路径自动生成层）：%s"
+                  % (len(miss_cont), miss_cont[:6]))
+
+    total_issues = bad + index_issues
+    print("total %d, audited %d, skipped %d, issues %d, warnings %d"
+          % (len(docs), len(docs) - skipped, skipped, total_issues, total_warn))
+    if total_issues or (args.strict and total_warn):
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
