@@ -25,6 +25,8 @@ python "$S\figures.py" --work work --upload work/figures/c04d1_fig4-14.jpg      
 - 数字版 PDF（有文本层）：按图注文字定位 caption，把图注上方的图区（图片/矢量块并集）渲染成 PNG；`--rect` 单位为 PDF pt；加 `--pdf-pages` 时 `--page` / `--list` 的页码按 PDF 页算。
 - 扫描版 PDF（无文本层）：`--list` 会提示没有文本层；改用 `pages_dir`，或用阅读器看准页后 `--page` + `--rect`（pt 坐标 = 像素 × 72 / dpi）。
 - 裁完用 Read 打开图片看一遍：裁歪、缺字、太小 → 调 `--rect` 或 `--zoom` 重裁，直到完整可读。
+- **多面板图**：解析版常把一张图拆成多个 `image`（以及 `table`）块，`--get` 只取最近的一块。补裁：从图注块沿 block_id 往回收集连续的 `image`/`chart`/`figure_title`（子标签 a)、b)…）块——遇长段 `text` 停，短标签文本别停；邻近 `table` 只在图注写明表格时才并入（否则会吞邻表）；把并集 bbox 按 `res.json` 的 width/height 换算 PDF pt，再 `page.get_pixmap(clip=…, matrix=2.4)` 渲染，最后用缩略总览图对一遍全表。
+- 附录图号带字母（`Fig. A.1`）：`--get` 正则写 `Fig\.\s*A\.1(?!\d)`；末尾 `(?!\d)` 防 `14.1` 撞 `14.10`。
 
 ## 写进 markdown
 

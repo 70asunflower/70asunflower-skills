@@ -299,7 +299,7 @@ def get_pdf(fitz, doc, work, pat, args, book):
     out = out_path(work, args.key, num, ".png")
     pix = page.get_pixmap(clip=clip, matrix=fitz.Matrix(args.zoom, args.zoom))
     pix.save(out)
-    emit(text, to_printed(book, pno), out, args, note="%dx%d px" % (pix.width, pix.height))
+    emit(text, to_printed(book, pno + 1), out, args, note="%dx%d px" % (pix.width, pix.height))
     return True
 
 
