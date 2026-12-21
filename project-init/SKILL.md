@@ -1,6 +1,6 @@
 ---
 name: project-init
-description: 项目初始化、约束门禁、三层留痕与安全恢复器（v2.2.0）。当用户说“项目初始化、建个新项目、立规矩、生成 AGENTS.md、接管旧项目、整理项目、规范升级、检查项目、项目是不是乱了、记一条日志、建检查点、回滚恢复”时使用，即使没明说“初始化”；agent 进入已初始化项目收工前也可触发自检。围绕「记录、约束、可恢复性」立底线：git 管理与轻量 pre-commit 安全门禁、AGENTS.md 唯一规范来源、三层留痕（含非空模型名与交接恢复点）、正式产出无 AI 痕迹、禁止永久删除与非破坏性检查点恢复。支持 minimal/docs/software 预设、adopt 接管、upgrade 保自定义升级、check 巡检与 --fix、log_entry 结构化记日志、checkpoint 检查点与恢复、cleanup_candidates 只读清理清单。
+description: "Initialize, adopt, upgrade, check, and checkpoint projects (git, AGENTS.md, 3-layer logs, safe restore). Triggers: 项目初始化, 建新项目, 接管旧项目, 规范升级, 检查项目, 记日志, 检查点."
 ---
 
 # project-init —— 记录、约束与可恢复性

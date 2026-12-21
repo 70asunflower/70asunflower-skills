@@ -1,6 +1,6 @@
 ---
 name: snap
-description: 用本机 snap CLI 截图/体检/像素对比/批量验收页面渲染效果，确认展示类项目的视觉质量（零依赖、自包含、已实测验收）。当用户要"截图看看效果、看某个位置/某张图做得怎么样、检查页面/海报/演示页/网页效果对不对、交付前检查一遍、改版前后对比、视觉回归、批量截多断点多主题、截整页长图/元素图/高清图"时使用；HTML 海报、演示页、前端界面等展示项目迭代中确认视觉效果一律首选本技能，替代起浏览器编排截图。需要登录态的页面、需要点击填表交互、或桌面应用画面时不适用。
+description: "Capture screenshots, pixel-diff, and visually verify static HTML pages/posters with snap CLI (not for login/interactive/desktop UI). Triggers: 截图看看, 检查页面效果, 视觉回归."
 ---
 
 # snap：页面截图 / 体检 / 对比 / 基线校验 / 批量验收

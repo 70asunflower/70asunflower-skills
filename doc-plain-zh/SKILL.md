@@ -1,14 +1,6 @@
 ---
 name: doc-plain-zh
-description: |
-  中文文档可读性转换（拗口 → 通顺，保正式·保逻辑·保事实）。当用户说文档"拗口、
-  读起来费劲/吃力、太书面、翻译腔、看不懂、改通顺、提升可读性、语言风格转换"时使用。
-  核心承诺：只改表达、不改内容——保持书面正式性，不改变文章逻辑与事实，不添加比喻、
-  类比、情绪或口语化用语。
-  与 humanizer-zh 的分工：humanizer-zh 负责长文交付前的去 AI 味润色（保留事实、
-  确定程度与语域，不强行口语化）；本技能负责可读性工程（保书面正式，只解决拗口）。
-  两者可先后使用（先改通顺再去 AI 味），互不替代；长文草稿过 humanizer-zh 是全局
-  规则（见 AGENTS.md），与是否用本技能无关。
+description: "Rewrite stiff Chinese prose into clear, formal written Chinese without altering facts, logic, or tone (distinct from humanizer-zh). Triggers: 拗口, 翻译腔, 改通顺, 提升可读性."
 agent_created: true
 allowed-tools:
   - Read

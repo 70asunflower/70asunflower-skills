@@ -1,6 +1,6 @@
 ---
 name: paper-slides
-description: "学术会议（IEEE/ACM/CCF/顶刊）与中文开题/学位答辩 PPT 与逐词讲稿端到端技能。Triggers: 会议汇报, 会议PPT, 学术PPT, 论文PPT, 答辩PPT, 开题PPT, 做汇报PPT, 改PPT, 讲稿, 提词器, conference slides, oral presentation. 涵盖事实闭环、正文零泄露、双轨高质感视觉文法（院所高密度风与顶会极简风）、≥50% 视觉资产占比与三色聚光灯、原生原图优先、学术三线表、中英双轨语速、python-pptx 模块化生成、独立 COM 渲染、deck 安全改稿与提词器同步。"
+description: "Build or revise IEEE/ACM/defense PPT slides and verbatim speaker scripts via python-pptx with COM rendering. Triggers: 会议PPT, 学术PPT, 答辩PPT, 开题PPT, 讲稿, 提词器."
 metadata:
   version: "1.6.0"
   last_updated: "2026-12-09"

@@ -1,12 +1,6 @@
 ---
 name: weekreport
-description: |
-  把零散的工作要点整理成周报正文：先定结论、再归位（产出 / 进展 / 卡点 / 下周），
-  让领导三行内看到你这周干了什么、交了什么。适用于用户丢来几句关键词、聊天记录、
-  commit log、日报流水或一版草稿，要求整理成周报 / 日报 / 月报 / 工作汇报，
-  或要求"别太 AI、别浮夸、要有人味"。
-  承诺：不编造数字、影响面和协作方；材料不足时留显眼占位并在文末集中列出待补项。
-  与 humanizer-zh 的分工：本技能管结构与取舍，通用去 AI 味规则归 humanizer-zh。
+description: "Turn raw notes, chats, or commit logs into structured weekly/daily/monthly reports without fabricating metrics. Triggers: 周报, 日报, 月报, 工作汇报."
 metadata:
   trigger: 周报/日报/月报/工作汇报/这周做了啥/帮我写周报/周报润色/别太 AI/别浮夸
 allowed-tools:

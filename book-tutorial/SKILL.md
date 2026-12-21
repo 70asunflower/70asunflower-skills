@@ -1,6 +1,6 @@
 ---
 name: book-tutorial
-description: 为教材/专业书制作思源「精读教程」系列（当用户说「写某书的精读教程 / 精读笔记 / 补全章节 / 检查教程体例 / 检查排版 / 补关键图 / 换本书继续写」时使用）：先确认原文源（主源 + 辅源）/页码口径并抽取带页码标记原文，按 1–4 节切篇并做边界探针，固定八段体例（本篇要解决什么问题 / 核心知识 / 直觉解释 / 例题 / 即学即测 / 易错提醒 / 本篇小结 / 核实记录），按「父文档 → 章容器 → 叶子篇」三层做块级就地写入，关键图从原文主源取图放进正文，成稿按排版格式（空行、列表、公式、表格、配图）检查，写后体例体检、内容真实性核实并出核实报告。
+description: "Create or audit SiYuan close-reading tutorial series from textbooks/books with source page tracking, 8-section layout, and figures. Triggers: 精读教程, 精读笔记, 补全章节, 检查体例."
 ---
 
 # 书籍 → 思源「精读教程」

@@ -1,6 +1,6 @@
 ---
 name: first-shot
-description: 当用户想完整、彻底搞懂一项技术时使用（触发：「讲透 X」「完整了解 X」「X 学习文档」「系统学 X」「速成教程」「教程存到思源」「first-shot X」）：由 agent 先深度研究再直接成文——摸清这项技术的知识地形（事实/机制/设计/实践/生态各「可说的是什么」），搜权威一手来源建证据清单，按地形决定结构与行文；不限字数、宁全勿略、机制拆到实现层、讲机制不靠降智类比；配图联动 visual-diagrams，写完全量核查与独立红队审查后交付思源。亦用于审查优化既有思源教程（复用四底线三门，改正文必回查配图）。形态目标导向，不定死模板。本技能是学习文档质量红线、例子红黑榜与核查清单的属主。
+description: "Deeply research a tech topic and write a thorough, source-backed SiYuan tutorial (or audit an existing one). Triggers: 讲透, 完整了解, 系统学, 速成教程, first-shot."
 ---
 
 # First Shot — 技术全景学习文档：深度研究后成文

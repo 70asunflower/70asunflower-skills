@@ -1,6 +1,6 @@
 ---
 name: m5stack-dev-assistant
-description: M5Stack 开发全流程助手（默认板子 M5StickS3）：环境初始化、编译、烧录、串口监视、恢复默认程序五条子流程合并为一个技能，按用户意图路由到对应参考文件。当用户要求初始化 M5Stack 开发环境、安装 arduino-cli 或 ESP32 工具链、编译或构建 Arduino sketch、烧录或上传固件、查看串口日志、恢复默认程序或重置板子时使用。Triggers include /m5-setup, /m5-compile, /m5-flash, /m5-monitor, /m5-reset, "初始化 M5Stack 环境", "安装 arduino-cli", "编译 sketch", "烧录", "上传固件", "看串口日志", "串口监视器", "恢复默认程序"; compile, build, flash, upload or monitor an M5Stack sketch.
+description: "M5Stack (default M5StickS3) setup, compile, flash, serial monitor, and reset workflows. Triggers: /m5-setup, /m5-compile, /m5-flash, /m5-monitor, /m5-reset, 编译, 烧录, 串口日志."
 ---
 
 # M5Stack 开发助手

@@ -1,6 +1,6 @@
 ---
 name: siyuan-kernel-ops
-description: "Safely search, read, create, edit, move, and batch-process a local SiYuan knowledge base via its Kernel HTTP API. Triggers: 思源 API, 思源笔记, 读笔记库, 改写笔记, 重写文档, 覆写, 批量改笔记, 思源端口, 思源内核, 上传附件到思源. Use before ANY write to an existing doc: re-read the live body first, never overwrite it from a stale draft. Use whenever querying, organizing, or writing back to SiYuan (notebooks, docs, blocks, backlinks, attributes, SQL/full-text search, daily notes). Prefer block-level, idempotent edits; protect block IDs, references, and assets."
+description: "Safely query/edit a local SiYuan knowledge base via HTTP API; always re-read live doc before any write. Triggers: 思源 API, 思源笔记, 读笔记库, 改写笔记, 批量改笔记, 上传附件."
 metadata:
   version: "3.7.0"
   target: "Agent runtimes + SiYuan"

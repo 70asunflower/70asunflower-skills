@@ -1,6 +1,6 @@
 ---
 name: layoutfix
-description: 给已有 SVG/PDF 图做几何体检和人工微调——把「看着不对」变成可断言的清单，再让人拖两下修掉。当用户说"字压图、文字重叠、文字被挡住了、箭头没接上、标签没居中、超出画布、这张图看着别扭、帮我看看这张图有什么问题、交付前检查一遍、把某个元素挪一下、改图里的文字、文字换行、把箭头接到框上"时使用。适用于论文插图、架构图、流程图、幻灯片导出的 PDF 等任何矢量图；不适用于从零画图（那是 paper-figures 等绘图技能的事），也不适用于位图。
+description: "Inspect and tweak existing SVG/PDF vector diagrams (overlaps, arrows, alignment, wrapping; not for drawing from scratch or bitmaps). Triggers: 字压图, 文字重叠, 箭头没接上, 改图文字."
 ---
 
 # layoutfix：矢量图的版面体检与微调
