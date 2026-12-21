@@ -1,7 +1,6 @@
 ---
 name: 3d-printing-cad-design
-description: >-
-  3D 打印机械 CAD 设计、参数化建模（build123d / CadQuery）、水密性校验与离线 Three.js 3D 网页预览全流程。Triggers: 3D打印, 参数化建模, CAD建模, 机械支架, 夹具, 电机底座, build123d, CadQuery, STEP预览, STL预览, 3D网页预览. Covers both custom 3D printed parts/assemblies and large imported STEP assemblies via STEP→GLB single-file offline preview.
+description: "Parametric 3D-printed CAD design (build123d/CadQuery), watertightness checks, and offline Three.js STEP/STL/GLB web preview. Triggers: 3D打印, 参数化建模, CAD建模, 机械支架, 夹具, 电机底座, STEP预览, STL预览, 3D网页预览."
 ---
 
 # 3D 打印机械 CAD 建模与工程交付全流程规范 (3D Printing CAD Design Workflow)

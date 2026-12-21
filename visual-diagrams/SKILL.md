@@ -1,6 +1,6 @@
 ---
 name: visual-diagrams
-description: "把内容做成图或动画，按输出路由五条路径。Triggers: 做一张图, 信息卡, 长图, 示意图, 流程图, 架构图, 工程框图, 系统组成框图, 画框图, 做个动画, 分步动画, 过程演示, 可视化, 配图. 覆盖①信息卡/长图(HTML+Playwright) ②手写SVG ③技术架构图(fireworks) ④分步交互动画(纯DOM) ⑤印刷级工程框图(Python+resvg_py)。"
+description: "Create diagrams/animations via 5 paths (HTML card, SVG, fireworks arch, DOM step-animation, Python+resvg_py block diagram). Triggers: 做一张图, 信息卡, 长图, 示意图, 流程图, 架构图, 工程框图, 系统组成框图, 分步动画, 配图."
 ---
 
 # visual-diagrams：把内容做成图

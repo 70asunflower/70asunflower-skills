@@ -1,6 +1,6 @@
 ---
 name: makeit
-description: 把一句「我想做个 X」推进成真实可落地的实物方案包：可行性头脑风暴 → 全网找类似方案 → 定技术路线 → 3D CAD 示意图 → 真实淘宝物料采购清单（真实链接与实抓价格）→ 原理讲透文档。当用户说「我想做一个…」「做个东西」「帮我立项做个装置」「makeit」「做个 X 要买什么」等想法变实物的需求时使用；纯学习归 first-shot，纯建模归 3d-printing-cad-design。
+description: "Turn 'I want to build X' into a buildable hardware plan (feasibility, prior art, CAD, Taobao BOM with real links/prices, theory doc). Triggers: 我想做一个, 做个东西, 立项做装置, makeit, 要买什么."
 agent_created: true
 ---
 

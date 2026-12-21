@@ -1,6 +1,6 @@
 ---
 name: siyuan-markdown-formula-formatter
-description: 专用于思源笔记（SiYuan）的 Markdown 与 LaTeX 公式排版规范。当用户需要将外部 AI 对话、技术文档或论文中的数学公式粘贴/转换为思源可正确渲染的格式，或遇到公式显示为纯文本、乱码、代码块、排版错位时，使用此技能。彻底解决公式渲染失败问题。
+description: "Format/convert Markdown and LaTeX math for proper SiYuan rendering (fixes plain text, garbled, code-block, or misaligned formulas). Triggers: 思源公式, 公式乱码, 公式显示为纯文本, LaTeX 排版错位."
 agent_created: true
 ---
 

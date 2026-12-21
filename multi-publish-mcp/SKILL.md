@@ -1,6 +1,6 @@
 ---
 name: multi-publish-mcp
-description: 自建多平台草稿 MCP 服务器（multi-publish-mcp）：用 playwright-core CDP 接管自动化 Chrome，把本地 Markdown 连图存成平台草稿（只存草稿不自动发布）。当用户说「发知乎、传知乎、同步到知乎、存知乎草稿」时使用。当前已实现知乎适配器；微信公众号/小红书/抖音端点已提取待实现（调用会提示未实现）。
+description: "Draft-only multi-platform MCP server via playwright-core CDP (Zhihu implemented; WeChat/XHS/Douyin pending; never auto-publishes). Triggers: 发知乎, 传知乎, 同步到知乎, 存知乎草稿."
 agent_created: true
 ---
 

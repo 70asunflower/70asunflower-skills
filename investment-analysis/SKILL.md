@@ -1,6 +1,6 @@
 ---
 name: investment-analysis
-description: 投资工作区（D:\Project\workspace\投资）的分析方法论与操作规程，基于林奇六分类方法卡 + 2026 环境校准 + 可证伪预测档案系统。当用户要求分析某只股票、判断能不能买、做池级重估/候选池研判、刷新行情或财务数据、登记预测/监控/决策/快照、调整评级或买点、问估值三轨/调整后PE/林奇分类，或要在美股分析系统里做任何研究写入时使用——即使没明说"投资分析"二字。
+description: "US stock analysis rules and prediction ledger for D:\\Project\\workspace\\投资 (Lynch 6-category, 2026 calibration, valuation tracks). Triggers: 分析股票, 能不能买, 候选池研判, 刷新行情/财报, 登记预测, 估值三轨, 调整后PE, 林奇分类."
 ---
 
 # 投资分析（投资工作区方法论）

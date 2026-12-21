@@ -1,6 +1,6 @@
 ---
 name: code-video
-description: 用代码出片：单文件确定性 HTML 动画 → Playwright 逐帧截图 → ffmpeg 合成 MP4，配 edge-tts 中文旁白与关键帧质检闭环，零脚手架。当用户说「做视频、出片、代码做视频、动画视频、科普视频、做个视频讲 X」时使用，适合科普讲解/叙事动画/动态图形/MV；静态长图归 visual-diagrams，产品宣传片归 video-shotcraft。
+description: "Generate deterministic MP4 videos from single-file HTML animation via Playwright, ffmpeg, and edge-tts narration (static: visual-diagrams; promo: video-shotcraft). Triggers: 做视频, 出片, 代码做视频, 动画视频, 科普视频."
 agent_created: true
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: lulu-companion
-description: 连接桌面养成系水豚「噜噜」伴侣应用。当用户提到噜噜、桌宠、水豚、伴侣、读论文打卡、情绪反馈、待办提醒，或在任务开工播报、代码审阅、测试失败安慰、完成庆祝，以及需要记住用户习惯偏好时使用。通过本机 lulu 命令或 HTTP API 操作桌面噜噜做动作、气泡对话与状态同步，并按首次接入流程把陪伴规则写进自己的全局记忆。
+description: "Connect to desktop capybara pet 'Lulu' via CLI/HTTP API for actions, bubbles, study check-ins, todos, and status sync. Triggers: 噜噜, 桌宠, 水豚, 伴侣, 读论文打卡, 情绪反馈, 待办提醒."
 ---
 
 # 噜噜伙伴操作指南

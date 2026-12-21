@@ -1,6 +1,6 @@
 ---
 name: notebook-patching
-description: "Jupyter Notebook (.ipynb) 与 IDE 打开状态下的安全修改工作流。Triggers: 改 ipynb, 修改 notebook, Jupyter 单元格, Notebook 被覆盖, 编辑 notebook 报错. 内置 scripts/nb_patch.py 规避工具限制、PowerShell `$` 转义与 GBK 编码陷阱，并提供 VS Code 内存缓冲覆盖与重载指引。"
+description: "Safely edit Jupyter Notebooks (.ipynb) open in IDE via scripts/nb_patch.py (avoids PowerShell $, GBK, and buffer-overwrite traps). Triggers: 改 ipynb, 修改 notebook, Jupyter 单元格, Notebook 被覆盖, 编辑 notebook 报错."
 ---
 
 # notebook-patching：Jupyter Notebook 安全修改指南

@@ -1,6 +1,6 @@
 ---
 name: agent-skills-sync
-description: 管理本机多个 AI agent（WorkBuddy 国内版/海外版 / Claude Code / Codex / ZCode / Gemini CLI / Antigravity / DeepSeek Harness / Qoder / 豆包 DoubaoWork）共享用户级技能的单一真相源。当用户问「技能怎么同步到所有 agent」「新建/修改/重构/删除技能」「写个 skill」「这个技能该放哪」「加一个技能到所有 agent」「某个 agent 里看不到技能」「junction 链路断了」，或需要维护、规范检查、诊断/修复技能目录结构时使用。改动任何技能前必读。
+description: "Manage shared user-level skills across local AI agents via single-source hub and junctions (must read before modifying any skill). Triggers: 技能同步, 新建/修改/删除技能, 写个 skill, junction 断链, agent 里看不到技能."
 agent_created: true
 ---
 

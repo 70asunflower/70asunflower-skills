@@ -1,6 +1,6 @@
 ---
 name: trek-mcp-ops
-description: "Run and operate the self-hosted TREK travel planner (Docker + built-in MCP server, 135 tools) on this machine. Use this whenever a travel-planning task needs a real itinerary stored in TREK: starting Docker and the auth-proxy, creating or editing trips, days, places, timelines, budgets, packing lists and reservations, and shutting everything down afterwards to free RAM and CPU. Also covers the TREK field-naming traps where a mistyped key is silently ignored."
+description: "Operate self-hosted TREK travel planner (Docker + 135 MCP tools: trips, days, budgets, reservations; shut down after use; field-name traps). Triggers: TREK, 行程规划, 旅行预算, 预订, 启停 TREK."
 agent_created: true
 ---
 

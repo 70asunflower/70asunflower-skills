@@ -1,6 +1,6 @@
 ---
 name: notion-im-helper
-description: "Sync IM messages to Notion via Notion API (append-only, pure stdlib urllib). Triggers: 发到 Notion, 记到 Notion, 闪念速记, 待办清单, 同步消息到 Notion, os l, os i. Supports 7 content types, 4 formats, tags/projects, image upload, multi-page sync, and 8+1 Life OS database sync."
+description: "Append-only IM-to-Notion sync via pure-stdlib API (7 types, tags, images, 8+1 Life OS DBs). Triggers: 发到 Notion, 记到 Notion, 闪念速记, 待办清单, 同步消息到 Notion, os l, os i."
 ---
 
 # Notion IM Helper

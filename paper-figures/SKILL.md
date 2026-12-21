@@ -1,6 +1,6 @@
 ---
 name: paper-figures
-description: "学术论文图表、视觉摘要与学术海报生产中枢（Nature/Science/Cell/IEEE/Elsevier）。Triggers: 画论文图, 绘制图表, 论文插图, 科研画图, figure for paper, IEEE figure, Origin 画图, OPJU, 转成矢量图, 子图拼版, 视觉摘要, graphical abstract, 色盲检测, 学术海报, 易拉宝, poster pptx. 按用途路由五条管线：矢量数据图 / PPT 示意图转矢量 / Origin OPJU / 视觉摘要 / 海报双轨；版面体检归 layoutfix。"
+description: "Publication-grade figures, graphical abstracts, and posters (5 pipelines: vector, PPT-to-vector, Origin OPJU, abstract, poster; layout check: layoutfix). Triggers: 画论文图, 论文插图, 科研画图, IEEE figure, Origin, OPJU, 视觉摘要, 色盲检测, 学术海报."
 metadata:
   version: "1.7.0"
   last_updated: "2026-12-15"

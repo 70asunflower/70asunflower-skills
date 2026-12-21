@@ -1,6 +1,6 @@
 ---
 name: csdn-publish-mcp
-description: 自建 MCP 服务器（csdn-publish-mcp）：用 playwright-core 接管本工具专属的 Chrome 配置档，把本地 Markdown 文章连同图片存成 CSDN 草稿，图片自动上传 CSDN 官方图床并替换正文引用。当用户说「文章发到 CSDN、传 CSDN、存 CSDN 草稿、本地文章上传 CSDN」时使用。支持 check_login / upload_image_file / sync_article / doctor 四个 MCP 工具；首次使用要先安装依赖并登录一次 CSDN。
+description: "CSDN draft MCP server (check_login/upload_image_file/sync_article/doctor): upload local Markdown+images as CSDN drafts via Chrome profile. Triggers: 文章发到 CSDN, 传 CSDN, 存 CSDN 草稿, 本地文章上传 CSDN."
 agent_created: true
 ---
 

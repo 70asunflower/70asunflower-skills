@@ -1,6 +1,6 @@
 ---
 name: paper-review
-description: "LaTeX 论文投稿前审阅，尤重 IEEE / IEEEtran 会议论文。Triggers: 审论文, 检查 LaTeX, 编译不过, 查引用, 参考文献核对, 图表编号, IEEEtran, proofread paper, review paper, page limit, stale bbl. 只审已完成稿（句级语法逻辑、术语缩写、引用与图表顺序、LaTeX 静态健康、编译版面与图内文字核对），初稿写作归 paper，多席位模拟评审归 academic-paper-reviewer。"
+description: "Pre-submission review for finished LaTeX/IEEEtran papers (grammar, terms, refs, figures, page limit, stale bbl; drafting: paper). Triggers: 审论文, 检查 LaTeX, 编译不过, 查引用, 参考文献核对, 图表编号, IEEEtran, proofread paper."
 ---
 
 # Paper Review

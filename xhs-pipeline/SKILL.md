@@ -1,6 +1,6 @@
 ---
 name: xhs-pipeline
-description: 小红书信息收集通用流水线（profile 驱动）：真实点击抓取→暂存→模型审内容/读图→按分类合并进思源汇总文档（题库可折叠题卡/岗位单页/其他自定义）。当用户要在小红书收集任何信息（面经、经验贴、岗位、资料、话题、竞品笔记等）并整理进思源或其他目标时使用。当前内置 job（找工作题库：ai infra / 数字ic设计 / 求职目标岗位）profile，新增收集场景只需加 profile 配置。
+description: "Profile-driven Xiaohongshu scraper to SiYuan summaries (built-in job profile: AI infra / digital IC / targets; real clicks, reads images). Triggers: 小红书收集, 面经, 经验贴, 岗位, 题库, xhs-pipeline."
 ---
 
 # xhs-pipeline：小红书信息收集通用流水线

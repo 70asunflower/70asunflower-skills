@@ -1,6 +1,6 @@
 ---
 name: feishu-bot-config
-description: 飞书（Lark）机器人与 OpenClaw agent 集成配置与排障工具。Triggers: 飞书机器人, 配飞书, 飞书配置, 飞书连不上, 飞书配对, OpenClaw 飞书, Feishu bot, Lark bot, channel bindings. Supports adding bots securely (via env var, auto-backup openclaw.json), listing bindings, and troubleshooting connectivity.
+description: "Configure and troubleshoot Feishu (Lark) bots with OpenClaw agents (env-var secrets, auto-backup openclaw.json, bindings). Triggers: 飞书机器人, 配飞书, 飞书配置, 飞书连不上, 飞书配对, Feishu bot, Lark bot."
 ---
 
 # Feishu Bot Configuration Management

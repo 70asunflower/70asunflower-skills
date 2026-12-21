@@ -1,6 +1,6 @@
 ---
 name: md2docx-formal
-description: "把 Markdown 转成规范排版的工程类中文 Word（.docx），用于投稿或归档。篇/章/节语义映射 H1–H5、A4 版面、宋体/黑体、1.5 倍行距、自动目录域、页眉页脚页码、GB/T 7714 顺序编码制上标引用（参考文献条目保持正常字号）。也可对已有 docx 做块级源文一致性审查。Triggers: md转word, markdown转docx, 转成Word, 排版Word, 论文转docx, 报告转Word, GB/T 7714, 一致性审查."
+description: "Convert Markdown to formal Chinese engineering Word (.docx, A4, GB/T 7714 superscript refs, TOC, headers) and audit docx fidelity. Triggers: md转word, markdown转docx, 转成Word, 排版Word, 论文转docx, 报告转Word, GB/T 7714, 一致性审查."
 agent_created: true
 ---
 

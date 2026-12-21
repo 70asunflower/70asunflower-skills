@@ -1,6 +1,6 @@
 ---
 name: captain-resource
-description: "将链接、文章、论文、工具等资源收录进个人学习仓库（ai-learning-journey / embodied-ai-learning / ic-chip-design-learning）。Triggers: 收录资源, 存到学习仓库, 添加链接, 收藏资料, 资源入库, save resource, captain-resource. Ask the user when unsure which repo applies."
+description: "Save links, articles, papers, or tools into personal learning repos (ai-learning-journey / embodied-ai-learning / ic-chip-design-learning; ask if unsure). Triggers: 收录资源, 存到学习仓库, 添加链接, 收藏资料, 资源入库, save resource."
 ---
 
 # Captain Resource

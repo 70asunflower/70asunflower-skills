@@ -1,6 +1,6 @@
 ---
 name: project-review
-description: 项目规范审查器（六维审计报告 + 0-100 评分）。当用户说"审查项目、项目审查、review、审计、质量检查、审查报告、给我审一下、打个分、git 审查、命名审查、敏感信息、密钥泄漏、验收一下"时使用。按文档完整性、命名与存放、修改留痕、git 规范、敏感信息、代码可移植性六维透明扣分，产出按优先级排序的整改清单（支持 --out 落盘与 --scan 批量）。新项目 project-init 后必跑一次留基线分。
+description: "Six-dimension project audit (0-100 score, prioritized fixes, --out/--scan; run baseline after project-init). Triggers: 审查项目, 项目审查, review, 审计, 质量检查, 审查报告, 打个分, git 审查, 敏感信息, 密钥泄漏, 验收一下."
 ---
 
 # project-review —— 项目规范审查（六维评分 + 审计报告）

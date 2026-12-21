@@ -1,6 +1,6 @@
 ---
 name: md-to-70asunflower-latex
-description: "将 Markdown 技术文章或长篇技术手册转换为 70asunflower 风格 LaTeX 文档（Overleaf / 本地 XeLaTeX 编译）。Triggers: md转latex, markdown转latex, 转成LaTeX, Overleaf, 技术手册排版, 70asunflower. 支持短文与长手册、LaTeX 转义、表格、代码块、公式识别、核心要点/面试常问框与双遍编译核验。"
+description: "Convert Markdown articles or long manuals to 70asunflower-style LaTeX (Overleaf/XeLaTeX) with tables, code, math, boxes, and 2-pass build check. Triggers: md转latex, markdown转latex, 转成LaTeX, Overleaf, 技术手册排版, 70asunflower."
 ---
 
 # Markdown 转 70asunflower LaTeX 文档

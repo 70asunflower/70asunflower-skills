@@ -1,6 +1,6 @@
 ---
 name: deep-research-report-pipeline
-description: "深度研究报告流水线（面向工程决策的长篇调研报告）：Triggers: 调研报告, 深度研究, 全网数据收集, 技术基线调研, 竞品横评, 写一份研究报告. 从锚点案例出发全网调研 → 分章撰写 → 独立审稿重算 → 跨章对齐 → 语言优化与去 AI 味 → 保真核查交付。适用读者需要「参数基线 + 判据 + 风险清单」的工程决策场景（非学术综述）。"
+description: "Engineering-decision research report pipeline (baseline, criteria, risk list; not academic review): web research, drafting, audit, polish, fact-check. Triggers: 调研报告, 深度研究, 技术基线调研, 竞品横评, 写研究报告."
 ---
 
 # 深度研究报告流水线

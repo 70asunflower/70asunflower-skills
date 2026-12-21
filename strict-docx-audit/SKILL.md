@@ -1,6 +1,6 @@
 ---
 name: strict-docx-audit
-description: "Word (.docx) 交付前 12 项严格质量闸（默认适配中文工程文档 A4 / GB/T 7714）。Triggers: Word审查, docx质检, 严格审查Word, 检查Word排版, 交付前查docx, strict docx audit. Checks bullet font, list numbering, superscript citations, source fidelity, heading hierarchy, tables, quote fonts, TOC/header/footer, page layout, eastAsia integrity, and empty paragraphs."
+description: "12-point pre-delivery Word (.docx) QA gate for Chinese engineering docs (A4, GB/T 7714, fonts, lists, tables, TOC, eastAsia). Triggers: Word审查, docx质检, 严格审查Word, 检查Word排版, 交付前查docx, strict docx audit."
 agent_created: true
 ---
 
