@@ -45,6 +45,7 @@ from _common import (
     HOOK_MARKER,
     MEMORY_TPL,
     PRE_COMMIT_HOOK,
+    README_TPL,
     SKILL_DIR,
     SKIP_DIRS,
     TMP_EXTS,
@@ -76,6 +77,7 @@ PROFILES: dict[str, dict] = {
     ]},
 }
 MEMORY_ROW = ("memory/", "项目记忆与日志：MEMORY.md（含恢复点）+ 当日日志", "是")
+README_ROW = ("README.md", "项目入口说明：是什么、怎么用、指向规范与记忆", "是")
 
 POINTER_BODY = (
     "# 项目规范入口\n\n"
@@ -108,21 +110,14 @@ KEEP_ROOT = {
 }
 KEEP_PREFIX = ("README", "LICENSE", "CHANGELOG")
 
-README_TPL = """# {name}
-
-> 待补充：一句话说明本项目是什么、给谁用。
-
-## 结构
-
-见 [AGENTS.md](AGENTS.md) 第 1 节（结构的唯一来源，改结构就改那张表）。
-
-## 协作与恢复
-
-任何 AI Agent 与协作者开始工作前，必须阅读 [AGENTS.md](AGENTS.md) 并遵守。
-项目长期记忆与当前恢复点在 `memory/MEMORY.md`；每个正式文件旁边都有一份同名 `.log.md` 记录修改模型与原因。
-"""
-
 STANDARD_SECTION_NUMS = {"0", "1", "2", "3", "4", "5", "6", "7"}
+
+
+def with_readme_row(rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """确保结构表登记 README.md（新项目与升级的老项目都补上）。"""
+    if any(p.rstrip("/") == "README.md" for p, _, _ in rows):
+        return rows
+    return [README_ROW] + list(rows)
 
 
 def gitignore_text(untracked: list[str]) -> str:
@@ -344,6 +339,7 @@ def do_upgrade(root: Path, as_json: bool = False) -> int:
             ptype = "软件"
     if not ptype:
         ptype = "软件" if any(p.startswith(("code/", "src/")) for p, _, _ in rows) else "文档"
+    rows = with_readme_row(rows)
 
     new = render_template(name, ptype, stack, rows)
     custom_sections = extract_custom_sections(cur)
@@ -453,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
 
     profile = args.profile or ("software" if args.adopt else "minimal")
     preset = PROFILES[profile]
-    rows: list[tuple[str, str, str]] = [MEMORY_ROW] + list(preset["dirs"])
+    rows: list[tuple[str, str, str]] = with_readme_row([MEMORY_ROW] + list(preset["dirs"]))
     existing_dir_keys = {p.rstrip("/") for p, _, _ in rows}
     for spec in args.dirs:
         nm, _, purpose = spec.partition(":")
@@ -588,7 +584,7 @@ def main(argv: list[str] | None = None) -> int:
             if a in ADAPTERS:
                 write(ADAPTERS[a]["path"], ADAPTERS[a]["body"], a)
 
-    # 8) README
+    # 8) README（根目录入口说明；已存在则保留，--force 才覆盖）
     write("README.md", README_TPL.format(name=project_name), "README.md")
 
     # 8.5) 空的入库自定义目录补 .gitkeep

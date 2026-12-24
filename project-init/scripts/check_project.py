@@ -11,7 +11,7 @@
 [E] 底线类 —— 不是 git 仓库；缺 AGENTS.md；缺 memory/MEMORY.md 或项目日日志；
     日志条目缺「模型：」；正式文件缺同名 .log.md；版本副本增殖；
     命名硬伤（占位名、空格/特殊字符、`(1)` 副本）；正式产出 AI 痕迹；台账与功能文档状态不一致
-[W] 警告   —— 声明了但未建的目录；根目录散落；文件名含日期；程序项目缺顶层文档；
+[W] 警告   —— 声明了但未建的目录；缺 README；根目录散落；文件名含日期；程序项目缺顶层文档；
             日日志久未更新；非 UTF-8；未跟踪正式文件；tmp 被跟踪
 [I] 提示   —— 未提交变更；临时区积压；日日志超过 60 份
 退出码: 存在错误级问题时为 1。除 --fix 外全程只读。
@@ -36,6 +36,7 @@ from _common import (
     LOG_DATE,
     MEMORY_TPL,
     ORIGINAL_EXTS,
+    README_TPL,
     SKILL_DIR,
     SKIP_DIRS,
     VERSION,
@@ -416,7 +417,7 @@ def _append_or_create_log(lg: Path, entry_text: str) -> None:
 
 def fix_project(root: Path, model: str, rows: list[tuple[str, str, str]] | None,
                 header: dict[str, str]) -> list[str]:
-    """--fix：只做无争议修复（补目录/记忆/日志/顶层文档/功能文档骨架）。"""
+    """--fix：只做无争议修复（补目录/README/记忆/日志/顶层文档/功能文档骨架）。"""
     actions: list[str] = []
     now = datetime.now()
     today = now.strftime("%Y-%m-%d")
@@ -431,6 +432,13 @@ def fix_project(root: Path, model: str, rows: list[tuple[str, str, str]] | None,
         if p.endswith("/") and not (root / p.rstrip("/")).is_dir():
             (root / p.rstrip("/")).mkdir(parents=True, exist_ok=True)
             actions.append(f"补建目录 {p}")
+
+    # 1.5) README 入口说明
+    readme = root / "README.md"
+    if not readme.exists():
+        pname = header.get("项目名称") or root.name
+        readme.write_text(README_TPL.format(name=pname), encoding="utf-8", newline="\n")
+        actions.append("补建 README.md")
 
     # 2) 项目记忆与当日日志（复用统一 4 列模板）
     mem = root / "memory"
@@ -512,6 +520,8 @@ def run_project_check(root: Path) -> list[dict]:
     # 参与内容检查的目录：排除记忆（日志本就带口语摘要）与临时区
     scan_dirs = [root / d for d in tracked_dirs if d not in ("memory", "tmp", "temp", "inbox", "_trash")]
     root_files = [root / p for p, _, _ in rows if not p.endswith("/") and (root / p).is_file()]
+    if (root / "README.md").is_file() and (root / "README.md") not in root_files:
+        root_files.append(root / "README.md")
 
     # 1) 底线：git
     if not (root / ".git").exists():
@@ -519,6 +529,11 @@ def run_project_check(root: Path) -> list[dict]:
 
     # 2) 底线：项目记忆与日志（含非空模型署名）
     check_memory(root, legacy)
+
+    # 2.5) README 入口说明
+    if not (root / "README.md").exists():
+        add("W", "缺 README", "README.md", 0,
+            "根目录应有 README.md：说明项目是什么、怎么用，并指向 AGENTS.md（check --fix 可补建）")
 
     # 3) 结构：声明了却没建
     for d in declared_dirs:
@@ -667,7 +682,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-v", "--version", action="version", version=f"check_project {VERSION}")
     ap.add_argument("target", nargs="?", default=".", help="项目目录（--scan 时为搜索根目录）")
     ap.add_argument("--json", action="store_true", help="以 JSON 输出")
-    ap.add_argument("--fix", action="store_true", help="自动补目录/记忆/日志/顶层文档/功能文档骨架（其余仍需人工）")
+    ap.add_argument("--fix", action="store_true", help="自动补目录/README/记忆/日志/顶层文档/功能文档骨架（其余仍需人工）")
     ap.add_argument("--model", default=None, help="当前 agent 的模型官方名，写入 --fix 补建的日志条目")
     ap.add_argument("--scan", action="store_true", help="批量巡检目标目录下所有含 AGENTS.md 的项目")
     ap.add_argument("--depth", type=int, default=2, help="--scan 的搜索深度（默认 2 层）")

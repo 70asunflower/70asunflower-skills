@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 SKILL_DIR = Path(__file__).resolve().parent.parent
 
 SKIP_DIRS = {
@@ -79,10 +79,30 @@ MEMORY_TPL = """# {name} — 项目记忆
 （踩过的坑、必须遵守的隐式约定。没有就留空。）
 """
 
+# 与 init_project.py 和 check_project.py --fix 共用的唯一 README 模板
+README_TPL = """# {name}
+
+> 一句话说明本项目是什么、给谁用、解决什么问题。
+
+## 快速开始
+
+（待补充：环境依赖、安装与运行方式；文档项目可写阅读顺序。）
+
+## 目录与文档
+
+- 协作规范与目录职责：[AGENTS.md](AGENTS.md)（第 1 节是结构的唯一来源）
+- 项目长期记忆与恢复点：`memory/MEMORY.md`
+- 当日工作日志：`memory/<YYYY-MM-DD>.md`
+
+## 协作约定
+
+任何 AI Agent 与协作者开始工作前，必须阅读 [AGENTS.md](AGENTS.md) 并遵守；每个正式文件旁都有同名 `.log.md`，记录修改模型、摘要与原因。
+"""
+
 # 轻量、跨平台、零外部依赖的 pre-commit 机械安全门禁（仅拦截高置信风险，误报极低）
 HOOK_MARKER = "# project-init-hook"
 PRE_COMMIT_HOOK = """#!/bin/sh
-# project-init-hook v2.2.0
+# project-init-hook v2.2.1
 # Mechanical safety gate: blocks secret files, leaked private keys, force-added temp dirs,
 # oversized binaries (>30MB), and hard duplicate/placeholder filenames.
 # Bypass intentionally via: git commit --no-verify

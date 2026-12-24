@@ -9,7 +9,7 @@ description: "Initialize, adopt, upgrade, check, and checkpoint projects (git, A
 
 | 支柱 | 底线与落地物 |
 |------|--------------|
-| **约束** | `git init` + 安全 `.gitignore`（默认拦截 `.env`/`*.pem`/`*.key`/`_trash/`）+ 轻量自包含 `.git/hooks/pre-commit`（拦截密钥文件、私钥片段、强加临时区、>30MB 大文件、硬伤副本名）+ `AGENTS.md`（唯一规范来源，v2.2.0） |
+| **约束** | `git init` + 安全 `.gitignore`（默认拦截 `.env`/`*.pem`/`*.key`/`_trash/`）+ 轻量自包含 `.git/hooks/pre-commit`（拦截密钥文件、私钥片段、强加临时区、>30MB 大文件、硬伤副本名）+ `AGENTS.md`（唯一规范来源，v2.2.1）+ `README.md`（项目入口说明） |
 | **记录** | 三层留痕：`memory/MEMORY.md`（项目记忆 + **当前状态与恢复点**）、`memory/<日期>.md`（项目日日志）、每个正式文件同名 `.log.md`（兼容 `<主名>.log.md` 与 `<全名>.log.md`）；每条须带**非空 `模型：`**；提供 `log_entry.py` 一键追加 |
 | **质量** | 正式产出与代码注释（含行尾注释）无 AI 痕迹、无 emoji、无正文修订历史、无占位残留（`lorem ipsum`/`此处省略`/`待补充完整`） |
 | **可恢复性** | 禁止永久删除与 `git reset --hard` / `git add -A`；提供 `checkpoint.py` 打 `ckpt/*` 检查点并在恢复前自动创建 `backup/before-restore-*` 备份分支 |
@@ -60,6 +60,8 @@ python -B "<本skill>/scripts/init_project.py" "<项目目录>" --model "<模型
 #   --json / --force / --no-git / -v
 ```
 
+初始化会生成底线文件：`AGENTS.md`、`README.md`、`.gitignore`、`memory/MEMORY.md`、当日项目日志；`--adopt` 时已有 README 保留，缺失则补建。
+
 首次提交按本次创建的显式路径 `git add -- <paths>`（绝不 `git add -A`），临时用 `--model` 署名。
 
 ### 场景二：接管已有项目 / 规范模板升级
@@ -103,8 +105,8 @@ python -B "<本skill>/scripts/check_project.py" --scan "<工作区根>" --depth 
 ```
 
 - **[E] 底线级**：非 git 仓库；缺 `AGENTS.md` / `MEMORY.md` / 项目日日志；日志缺 `模型：` 或留空；正式文件缺同名 `.log.md`（豁免原件快照、`__init__.py`、`*.d.ts`/`*.map`/`*.lock`）；版本副本增殖（`code/` 仅拦 `_bak`/`_backup`/`_副本`/`_最终` 等，不误伤 `api_v2.py`）；命名硬伤；AI 痕迹 / 占位残留 / emoji；密钥文件入库；台账与功能文档状态不一致。有 E 退出码 1。
-- **[W/I] 建议与提示**：目录/根条目未登记、文件名含日期、`模型：` 写「未声明」、缺顶层文档、非 UTF-8、未入库临时区被 git 跟踪、日日志过期、未安装 pre-commit 门禁。豁免 `docs/审查报告.md`。
-- **`--fix`**：补目录、`MEMORY.md`、当日日志、缺失 `.log.md`、顶层文档与功能文档骨架（已有日志只追加绝不覆盖；骨架状态对 `开发中`/`待测试` 自动对齐台账；`--fix --json` 输出合法单 JSON 对象）。
+- **[W/I] 建议与提示**：目录/根条目未登记、缺 README、文件名含日期、`模型：` 写「未声明」、缺顶层文档、非 UTF-8、未入库临时区被 git 跟踪、日日志过期、未安装 pre-commit 门禁。豁免 `docs/审查报告.md`。
+- **`--fix`**：补目录、`README.md`、`MEMORY.md`、当日日志、缺失 `.log.md`、顶层文档与功能文档骨架（已有 README / 日志只追加绝不覆盖；骨架状态对 `开发中`/`待测试` 自动对齐台账；`--fix --json` 输出合法单 JSON 对象）。
 
 ### 场景六：清理候选（只列不删）
 
@@ -119,9 +121,9 @@ python -B "<本skill>/scripts/cleanup_candidates.py" "<目录>" [--keep-backups 
 1. 读项目内生成的 `AGENTS.md` 全文，本会话严格遵守。
 2. 按需建自己的薄入口（对照 `AGENTS.md` 第 7 节，只建自己那一个）。
 3. 立即用 `project-review` 跑一次基线审查，并将起始分通过 `log_entry.py --daily` 记入当日日日志。
-4. 向用户简报：所选 profile、建了哪些目录与安全门禁、当前哪些占位待补。
+4. 向用户简报：所选 profile、建了哪些目录与安全门禁（含 `README.md`）、当前哪些占位待补。
 
 ## 自定义与回归测试
 
 - 共享常量与门禁脚本：`scripts/_common.py`；规范正文：`assets/AGENTS.template.md`；全局规则：`assets/global-rule.md`。
-- 自动化测试套件：`python -B "<本skill>/tests/test_project_init.py"`（8 项端到端回归，覆盖初始化、巡检准确度、`--fix --json`、`pre-commit` 拦截、`--adopt`/`--upgrade`、`log_entry`、`checkpoint` 非破坏性恢复、`cleanup_candidates`、`ensure_rule`）。
+- 自动化测试套件：`python -B "<本skill>/tests/test_project_init.py"`（9 项端到端回归，覆盖初始化、README 生成与补齐、巡检准确度、`--fix --json`、`pre-commit` 拦截、`--adopt`/`--upgrade`、`log_entry`、`checkpoint` 非破坏性恢复、`cleanup_candidates`、`ensure_rule`）。

@@ -60,6 +60,36 @@ class TestInitAndCheck(unittest.TestCase):
             rc2 = _run("check_project.py", str(p_sw), "--json")
             self.assertEqual(rc2.returncode, 0, rc2.stdout)
 
+    def test_readme_is_baseline_generated_and_fixable(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "readme-proj"
+            r = _run("init_project.py", str(p), "--model", "TestModel-1", "--json")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            readme = p / "README.md"
+            self.assertTrue(readme.exists())
+            text = readme.read_text(encoding="utf-8")
+            self.assertIn("# readme-proj", text)
+            self.assertIn("[AGENTS.md](AGENTS.md)", text)
+            agents = (p / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("| `README.md` |", agents)
+
+            readme.unlink()
+            res = check_project.run_project_check(p)
+            self.assertIn("缺 README", {f["kind"] for f in res if f["level"] == "W"})
+            rf = _run("check_project.py", str(p), "--fix", "--model", "TestModel-1", "--json")
+            self.assertEqual(rf.returncode, 0, rf.stdout + rf.stderr)
+            data = json.loads(rf.stdout)
+            self.assertIn("补建 README.md", data["fix_actions"])
+            self.assertTrue(readme.exists())
+            self.assertNotIn("缺 README", {f["kind"] for f in data["findings"]})
+
+            p2 = Path(td) / "adopt-readme"
+            p2.mkdir()
+            (p2 / "notes.md").write_text("# Notes\n", encoding="utf-8")
+            ra = _run("init_project.py", str(p2), "--adopt", "--model", "TestModel-1", "--json")
+            self.assertEqual(ra.returncode, 0, ra.stderr)
+            self.assertTrue((p2 / "README.md").exists())
+
     def test_check_accuracy_code_vs_doc_review_exempt_and_empty_model(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "acc"
