@@ -28,17 +28,18 @@ request_s  ├─ 预处理 ─┬─ 模型/计算 ─┬─ 传输等待 ─�
 ## 缓冲与刷盘
 
 ```python
-# 推理线程内：只记录
+# 方式 A：推理/核心循环内手工记录（零 I/O）
 t0 = time.perf_counter_ns()
 out = layer(x)
 t1 = time.perf_counter_ns()
-buffer.append({"ts_mono": t1, "layer": i, "compute_ms": (t1 - t0) / 1e6})
+buffer.append({"ts_mono_ns": t1, "layer": i, "compute_ms": (t1 - t0) / 1e6})
+
+# 方式 B：直接用 RunRecorder.measure() 上下文（退出时仅写入内存缓冲）
+with rec.measure("trials", {"trial": i}):
+    out = run_once(x)
 
 # 请求计时结束、sample 已记录之后：刷盘
-with open(raw_dir / "server_calls.jsonl", "a", encoding="utf-8") as f:
-    for row in buffer:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
-buffer.clear()
+rec.flush()
 ```
 
 - 逐调用事件数量 = 调用次数（如 52 词元 × 33 层 = 1716 行），一次请求结束写一次只有几百 KB，放在 `request_s` 之外。
@@ -66,15 +67,15 @@ level = 2          # 0 关闭 / 1 摘要 / 2 审计 / 3 取证
 sample_interval_s = 1.0
 ```
 
-- 优先级：命令行 `--telemetry` > 环境变量 `GEOPIX_TELEMETRY` > 配置文件 > 默认（0 或 1）。
+- 优先级：命令行 `--telemetry` > 环境变量 `EXP_TELEMETRY_LEVEL` > 配置文件 > 默认（建议 2，或显式指定 0 做基线）；模板里提供 `resolve_telemetry_level()`。
 - 实际生效级别写入 `manifest.json` 与 `result.json` 的 `requested/effective`；关闭时不得偷偷写 L2 文件。
 - 每个级别在代码里对应明确的开关判断，不要用"文件是否存在"猜级别。
 
 ## 控制端采集与 nonce
 
-- 控制端（人的电脑）在运行前生成 `nonce`，通过环境变量或参数传给执行端，同时写入自己的记录。
+- 控制端（人的电脑）在运行前用 `python assets/evidence.py nonce` 生成 `nonce`，通过环境变量 `EXP_RUN_NONCE` 或参数传给执行端，同时写入自己的记录。
 - 运行结束后，控制端用 SSH 直接拉取设备上的原始日志与结果到自己的归档目录，计算哈希并写 `checksums.sha256`；不要只接收执行端复制过来的文件。
-- 校验时要求 `nonce` 出现在 `manifest.json` 与首末事件；只出现在 manifest 说明可能被补写。
+- 校验时用 `verify_run.py <run_dir> --expected-nonce <nonce>`，要求 `nonce` 出现在 `manifest.json` 与每个非空事件流的全部事件中；只出现在 manifest 或首末事件都可能被补写或中间拼接。
 - 最稳的形态：控制端启动一个看门狗，在运行窗口内周期性记录设备上的进程、GPU 利用率与时间戳，和结果里的运行窗口对齐。
 
 ## 设备指纹与执行痕迹
@@ -90,7 +91,7 @@ sample_interval_s = 1.0
 2. 每个级别先预热 1 次，再跑 5 次正式请求；级别顺序交错（0,2,1,3,0,2…）避免温度/频率漂移只影响某一级。
 3. 指标：`request_s`、`model_s`、`ttft_model_s`、`tpot_s`、整批墙钟时间；报告中位数、P95、样本标准差。
 4. 判定：L2 相对 L0 的请求耗时中位数差异落在重复测量波动内（如 <1% 且 <10 ms）即可接受；否则降级写入方式或降低采样频率后复测。
-5. 把对照的原始事件按同一目录格式落盘，作为"日志不干扰性能"的证据；报告里写清 L2 相对 L0 的差值。
+5. 把对照的原始事件按同一目录格式落盘，运行 `python scripts/compare_overhead.py --runs-dir <dir>` 自动产出 Markdown/JSON 对照报告作为"日志不干扰性能"的证据；报告里写清 L2 相对 L0 的差值。
 
 ## 边界
 

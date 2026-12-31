@@ -29,9 +29,9 @@ logs/runs/<run_id>/            # run_id = 时间戳-git短号-随机号
 │   ├── resources.jsonl        # 资源采样原始序列
 │   └── env.json               # 设备与链路快照
 ├── result.json                # 汇总结果，可由 raw 重算
-├── checksums.sha256           # 除自身外所有文件的 SHA256
+├── checksums.sha256           # 除自身与 verify.json 外所有文件的 SHA256
 ├── verify.json                # verify_run.py 产出
-└── status.json                # 成功/失败、退出码、错误摘要
+└── status.json                # 成功/失败、退出码、PID、时长与错误摘要
 ```
 
 规则：只追加、不覆盖；失败运行保留；`tmp/exp_runs/` 只作草稿，报告引用的运行必须复制到 `logs/runs/` 或控制端归档目录。
@@ -40,25 +40,29 @@ logs/runs/<run_id>/            # run_id = 时间戳-git短号-随机号
 
 | 字段 | 说明 |
 |---|---|
-| `schema` | 固定字符串，如 `geopix.evidence.v1` |
+| `schema` | 固定字符串，默认 `experiment.evidence.v2` |
 | `run_id` | 与目录名一致 |
-| `nonce` | 控制端/人工下发的随机串，同时写入首末事件 |
-| `telemetry_level` | 0–3，实际生效级别 |
-| `created_epoch` / `created_mono` | 墙钟与单调时钟锚点 |
-| `started_epoch` / `ended_epoch` | 运行窗口 |
-| `git` | `commit`、`dirty`（布尔）、`diff_sha256`、`branch` |
+| `source` | 数据来源：`measured`（默认）/ `mock` / `synthetic`，非实测不得进入实测归档 |
+| `nonce` | 控制端/人工下发的随机串（`EXP_RUN_NONCE`），同时写入每条落盘事件 |
+| `telemetry_level` | 0–3，实际生效级别（`EXP_TELEMETRY_LEVEL` 可覆盖） |
+| `created_epoch` / `created_mono_ns` | 墙钟（秒）与单调时钟（纳秒）锚点 |
+| `started_epoch` / `ended_epoch` / `ended_mono_ns` | 运行起止窗口 |
+| `dropped_events` | 事件缓冲溢出丢弃条数；正常核查要求为 `0` |
+| `git` | `commit`、`branch`、`dirty`、`status_lines`、`untracked_count`、`diff_sha256` |
 | `config_hashes` | 配置文件路径 → SHA256 |
 | `file_hashes` | 部署代码/脚本路径 → SHA256 |
-| `weights` | 权重目录、索引文件、分片大小与哈希（可只哈希索引） |
-| `env` | 主机名、系统、Python/torch/CUDA/驱动、GPU UUID、`boot_id` |
-| `executor` | 执行者标识（agent/人、命令行） |
+| `weights` | 权重或数据集目录、索引文件、分片大小与哈希（可只哈希索引） |
+| `env` | 主机名、OS/CPU/Python、PID、工作目录、torch/CUDA/驱动、GPU UUID、`boot_id` |
+| `executor` | 执行者标识（`pid`、`argv` 及调用方说明） |
+| `missing_or_not_recorded` | 缺失字段与原因列表 |
 
 ## 事件流字段
 
-所有 JSONL 每行一个对象，必须带 `ts_epoch`（秒）与 `ts_mono`（`perf_counter_ns()`），并用 `run_id` 关联。
+所有 JSONL 每行一个对象，必须带 `ts_epoch`（秒）与 `ts_mono_ns`（`perf_counter_ns()`），并用 `run_id`、`nonce` 关联。
 
 | 文件 | 必记字段 |
 |---|---|
+| 通用计时流（如 `trials.jsonl`、`steps.jsonl`） | `duration_ms`、`ok`、`error`（可选）及实验自定字段；推荐用 `RunRecorder.measure()` 记录 |
 | `client_calls.jsonl` | `session_id`、`call_seq`、`token_index`、`layer` 或段范围、`endpoint`、`request_bytes`、`response_bytes`、`encode_ms`、`grpc_ms`、`decode_ms`、`total_ms`、`status`、`retry` |
 | `server_calls.jsonl` | `session_id`、`start_layer`、`layers`、`compute_ms`、`to_device_ms`、`seq_len`、`unpack_ms`、`input_bytes`、`pid`、`device`、`allocated_mib`、`peak_mib`、`error` |
 | `tokens.jsonl` | `request_index`、`token_index`、`token_id`、`ts_model_s`、`ts_request_s`、`finish_reason` |
@@ -92,12 +96,14 @@ logs/runs/<run_id>/            # run_id = 时间戳-git短号-随机号
 
 | 检查 | 通过条件 |
 |---|---|
-| 完整性 | 每个文件哈希与 `checksums.sha256` 一致；无缺失文件；`nonce` 出现在 manifest 与首末事件 |
-| 可重算 | 重算指标与 `result.json` 的差值在容差内（默认相对 1% 或绝对 1e-6，按字段类型定） |
-| 时序自洽 | 事件单调时钟递增；`epoch` 与 `mono` 差值漂移 < 1 s；请求窗口在运行窗口内；采样点数与时长/间隔匹配（±2） |
-| 执行痕迹 | 主机名、GPU UUID、`boot_id` 与 manifest 一致；请求窗口内资源采样出现非零 GPU 负载；进程 PID 与退出码存在 |
-| 配置合规 | `requested == 预期`；`effective == requested`；`topology` 为预期模式；任务开关一致 |
-| 输出一致 | 输出文本哈希、输入图片哈希、生成词元序列与 `result.json` 一致；多次请求输出一致性字段正确 |
+| 完整性 | `manifest.run_id == 目录名`；每个文件哈希与 `checksums.sha256` 一致且无越界路径；无缺失或未登记文件 |
+| 数据来源 | `manifest.source == "measured"`（默认拒绝 `mock` / `synthetic`，除非显式 `--allow-non-measured`） |
+| Nonce 绑定 | `nonce` 出现在 `manifest.json`（可选校验 `--expected-nonce`）且每个非空事件流的全部事件都匹配该 `nonce` |
+| 可重算 | 重算指标与 `result.json` 的差值在容差内（默认相对 1% 或绝对 1e-6，按字段类型定）；L2 至少有 1 项可对比指标 |
+| 时序自洽 | `dropped_events == 0`；事件 `ts_mono_ns` 递增且不早于 `created_mono_ns`；`epoch` 与 `mono` 差值漂移 < 1 s；事件时间戳落在 `[started_epoch, ended_epoch]` 窗口内 |
+| 执行痕迹 | `raw/env.json` 与 `manifest.env` 的主机名、`boot_id` 一致；`status.ok` 为真且退出码为 0、PID 存在；存在 GPU 时资源采样出现非零负载 |
+| 配置合规 | `requested == 预期`；`effective` 与 `requested` 共享键一致；`topology` 为预期模式；任务开关一致 |
+| 输出一致 | 输出文本哈希、输入样本哈希、生成词元数与 `result.json` 一致 |
 
 任何一项失败即 `ok=false`，退出码 1；人工只看 `ok`、失败项与 `recomputed`。
 

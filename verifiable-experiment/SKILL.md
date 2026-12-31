@@ -34,17 +34,17 @@ agent_created: true
 
 | 要证明的命题 | 证据 | 事件 / 字段 | 对应检查 |
 |---|---|---|---|
-| 真的在目标设备跑过 | 运行窗口 + 资源曲线 + 设备指纹 | `manifest`、`resources.jsonl`、`env.json` | 执行痕迹、时序自洽 |
-| 调用次数 / 每层耗时 | 逐调用事件 | `client_calls.jsonl`、`server_calls.jsonl` | 重算对比 |
-| TTFT / TPOT / 输出 | 逐词元到达时刻 | `tokens.jsonl`、`result.json` | 重算对比、输出一致 |
-| 配置按预期生效 | 请求侧与实际生效对照 | `requested/effective/topology`、`routes.json` | 配置合规 |
-| 结果没被改写 | 控制端归档 + 哈希 | `checksums.sha256`、提交记录 | 完整性 |
+| 真的在目标设备跑过 | 运行窗口 + 资源曲线 + 设备指纹 | `manifest`、`resources.jsonl`、`raw/env.json` | 执行痕迹、时序自洽 |
+| 每次试验/调用耗时 | 逐次计时事件（零 I/O 采集） | `trials.jsonl`（或 `client/server_calls.jsonl`） | 重算对比 |
+| TTFT / TPOT / 输出（推理类） | 逐词元到达时刻 | `tokens.jsonl`、`result.json` | 重算对比、输出一致 |
+| 配置按预期生效且非合成数据 | 请求/生效对照 + 数据来源标记 | `requested/effective`、`source=measured` | 配置合规、数据来源 |
+| 结果没被改写 | 控制端归档 + 哈希 + 外部 nonce | `checksums.sha256`、`EXP_RUN_NONCE` | 完整性、Nonce 绑定 |
 
 同时标出**计时区间**：哪些耗时字段是实验要报告的（如 `request_s`、`model_s`、`compute_ms`、`grpc_ms`），这些区间内禁止任何日志 I/O、JSON 序列化、`fsync`、子进程调用。把区间边界写进改造清单。
 
 ### 第 2 步：定分级与开关
 
-在实验配置里加 `[telemetry] level = 0|1|2|3`，同时支持环境变量覆盖；级别写入 `manifest.json`，使"带日志"与"不带日志"成为同代码同配置的单变量对照。
+在实验配置里加 `[telemetry] level = 0|1|2|3`，支持命令行 `--telemetry` > 环境变量 `EXP_TELEMETRY_LEVEL` > 配置文件 > 默认值（模板提供 `resolve_telemetry_level()`）；控制端另通过 `EXP_RUN_NONCE` 下发随机串（可用 `python assets/evidence.py nonce` 生成）。实际级别与 `source`（`measured`/`mock`/`synthetic`）写入 `manifest.json`，使"带日志"与"不带日志"成为同代码同配置的单变量对照。
 
 | 级别 | 记录内容 | 用途 | 开销定位 |
 |---|---|---|---|
@@ -58,34 +58,44 @@ agent_created: true
 按 `references/patterns.md` 的挂点改：
 
 1. 删掉所有 `filemode='w'` 的日志打开方式，改为按 `run_id` 追加 JSONL。
-2. 计时区内只记录时间戳与事件字典到内存列表；请求计时停止后统一刷盘。
-3. 资源采样放独立进程/线程，避免在推理进程里每秒 fork `nvidia-smi`。
-4. 每次运行写 `manifest.json`：代码版本与未提交改动、配置哈希、部署文件哈希、权重索引哈希、设备指纹、起止时间与 `nonce`。
-5. 控制端在运行结束后通过 SSH 拉取原始日志到自己的归档目录，计算哈希并生成 `checksums.sha256`。
-6. 失败运行同样归档，保留 `status.json` 与错误栈。
+2. 计时区内只记录时间戳与事件字典到内存列表（推荐 `with rec.measure("trials", ...)`，零 I/O）；请求计时停止后统一 `rec.flush()` 刷盘；队列有上限且溢出记 `dropped_events`。
+3. 资源采样放独立进程/线程，避免在主进程里每秒 fork `nvidia-smi`。
+4. 每次运行写 `manifest.json`（schema `experiment.evidence.v2`）：代码版本与未提交改动、配置哈希与同名防冲突副本、脚本/权重哈希、设备指纹（L2 同步落盘 `raw/env.json`）、起止时间、`source` 与 `nonce`。
+5. 控制端在运行结束后通过 SSH 拉取原始日志到自己的归档目录，计算哈希并生成 `checksums.sha256`（自动排除 `checksums.sha256` 与 `verify.json`，重复核查不自毁）。
+6. 失败运行同样归档，用 `with RunRecorder(...) as rec:` 自动记录 `status.json`（`ok`、`exit_code`、`pid`、`duration_s` 与异常栈）。
 
-可直接复制 `assets/evidence.py` 作为记录器模板（目录、manifest、事件 JSONL、哈希清单、环境采集）。
+可直接复制 `assets/evidence.py` 作为记录器模板（零外部依赖、跨 Windows/Linux）。
 
 ### 第 4 步：写核查脚本
 
-基于 `assets/verify_run_template.py` 生成项目自己的 `verify_run.py`，接入本项目的重算函数，执行六类检查：
+基于 `assets/verify_run_template.py` 生成项目自己的 `verify_run.py`，接入本项目的重算函数（内置通用 `duration_ms` 指标重算），执行全链路核查：
 
-1. 完整性：`checksums.sha256` 与 manifest 中的哈希一致，文件无缺失，`nonce` 出现在 manifest 与首末事件。
-2. 可重算：从事件流重算调用次数、每层/每段均值、TTFT、TPOT、词元数，与 `result.json` 在容差内一致。
-3. 时序自洽：单调时钟递增；`epoch` 与 `mono` 锚点差值恒定；请求窗口落在运行窗口内；采样点数与时长匹配。
-4. 真实执行痕迹：主机名、GPU UUID、`boot_id` 与 manifest 一致；请求窗口内资源采样出现负载上升而非全零；进程 PID、退出码、加载日志存在。
-5. 配置合规：`requested` 等于预期配置，`effective` 等于 `requested`，`topology` 是预期模式，任务相关开关与配置一致。
-6. 输出一致：输出文本哈希、输入图片哈希、生成词元序列与 `result.json` 一致。
+```bash
+python verify_run.py <run_dir> --expected-nonce <ctrl_nonce> [--tolerance 0.01] [--json]
+```
 
-产出 `verify.json`（`ok`、逐项 `checks`、`recomputed`、`digest`）。人工只跑这一条命令，看 `ok` 与重算指标；争议时再查 L3 原始日志。字段与判定细则见 `references/schema.md`。
+检查项覆盖：
+
+1. 完整性：`manifest.run_id == 目录名`，`checksums.sha256` 哈希与文件一一对应、无越界路径、无未登记文件。
+2. 数据来源与 Nonce：`source == "measured"`（默认拒绝 `mock`/`synthetic`，除非显式 `--allow-non-measured`）；`nonce` 匹配 `--expected-nonce` 且出现在**每个非空事件流的全部事件**中（防中间拼接）。
+3. 可重算：从事件流重算调用次数、均值（`duration_ms` / `compute_ms` / TTFT / TPOT / 词元数），与 `result.json` 在容差内一致；L2 至少有 1 项可对比指标。
+4. 时序自洽：`dropped_events == 0`；单调时钟 `ts_mono_ns` 递增且不早于 `created_mono_ns`；`epoch` 与 `mono` 漂移 < 1 s；事件时间戳落在 `[started_epoch, ended_epoch]` 内。
+5. 真实执行痕迹：`raw/env.json` 与 `manifest.env` 主机名/`boot_id` 一致；`status.ok` 为真、退出码为 0、PID 存在；存在 GPU 时资源采样出现非零负载。
+6. 配置合规与输出一致：`effective` 与 `requested` 共享键一致；`output_sha256`、生成词元数与事件流一致。
+
+产出 `verify.json`（`ok`、逐项 `checks`、`recomputed`、`reported`、`compared`、`digest`）。人工只跑这一条命令，看 `ok` 与重算指标；争议时再查 L3 原始日志。字段与判定细则见 `references/schema.md`。
 
 ### 第 5 步：做日志开销对照试验
 
-用开关本身做矩阵：同一任务、同一设备、同一配置，`telemetry=0 / 1 / 2 / 3` 各跑 5 次（预热 1 次），比较 `request_s`、`model_s`、TTFT、TPOT 的中位数、P95 与标准差，以及整批墙钟时间。
+用开关本身做矩阵：同一任务、同一设备、同一配置，`telemetry=0 / 1 / 2 / 3` 各跑 5 次（预热 1 次、交错顺序），运行内置对照脚本自动汇总中位数、P95、标准差及相对 L0 差值：
 
-- 判定：L2 相对 L0 的请求耗时中位数差异落在重复测量波动内（例如 <1% 且 <10 ms）即可作为默认审计级别。
-- 若超标：把逐调用事件改为请求结束一次性写，或把资源采样间隔从 1 s 放到 2 s，再复测。
-- 把对照的原始数据也按同一格式落盘，它本身就是"日志不干扰性能"的证据。
+```bash
+python scripts/compare_overhead.py --runs-dir logs/runs [--metric request_s] [--warmup 1] [--max-pct 1.0] [--max-ms 10.0] [--json]
+```
+
+- 判定：L2 相对 L0 的关键耗时中位数差异满足 `<= max-pct` 且 `<= max-ms`（默认 `<1%` 且 `<10 ms`，且拒绝混入 `mock`/`synthetic` 运行）即返回退出码 0，可作为默认审计级别。
+- 若超标：把逐调用事件改为请求结束一次性 `flush()`，或把资源采样间隔从 1 s 放到 2 s，再复测。
+- 把对照的原始目录与 `--out` 报告一并归档，作为"日志不干扰性能"的证据。
 
 ## 反偷懒 / 反幻觉检查表
 
@@ -113,5 +123,7 @@ agent_created: true
 
 - 运行目录布局、`manifest` 字段、事件字段、`verify.json` 结构与判定细则：`references/schema.md`
 - 计时区间规则、异步写入模式、采样器开销、控制端采集、nonce 与设备指纹、开销对照协议：`references/patterns.md`
-- 记录器模板（复制到项目后按需改）：`assets/evidence.py`
-- 核查脚本模板（复制到项目后接入重算函数）：`assets/verify_run_template.py`
+- 记录器模板（复制到项目后按需改，支持 `measure()` 与 `nonce` 子命令）：`assets/evidence.py`
+- 核查脚本模板（复制到项目后接入重算函数，支持 `--expected-nonce` 与 `--json`）：`assets/verify_run_template.py`
+- 日志开销对照脚本（自动汇总 L0–L3 指标并判定阈值）：`scripts/compare_overhead.py`
+- 自动化反篡改测试（验证模板与对照脚本）：`python -B tests/test_verifiable_experiment.py`
