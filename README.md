@@ -141,7 +141,7 @@ skills/
 | [agent-skills-sync](./agent-skills-sync/) | 多 agent（WorkBuddy/Claude/Codex/ZCode/Gemini/dsh/Qoder/豆包）共享用户级技能的单一真相源：junction 分发、状态矩阵、漂移分类与冲突保护 |
 | [project-init](./project-init/) | 项目底线与恢复体系（v2.2.0）：git + 轻量 pre-commit 安全门禁 + AGENTS.md + 三层留痕（含恢复点、`log_entry.py` 一键记日志）+ `checkpoint.py` 检查点与非破坏性恢复 + `check_project.py` 巡检/--fix + `cleanup_candidates.py` 只读清理清单 |
 | [project-review](./project-review/) | 项目六维审查评分 + 审计报告，与 project-init 互补 |
-| [verifiable-experiment](./verifiable-experiment/) | 把刚设计完的实验改造成可检验、可复算、防伪造的记录：按命题与计时区间设计 L0–L3 可开关日志/监控（零 I/O `measure()` 采集）、`experiment.evidence.v2` 运行目录与哈希清单、全链路反篡改 `verify_run`（`--expected-nonce` / 来源校验 / 重算比对）及 `scripts/compare_overhead.py` 日志开销对照工具 |
+| [verifiable-experiment](./verifiable-experiment/) | 把刚设计完的实验改造成可检验、可复算、可人工全量深查的记录：以 5 条硬不变量（原始事实、只增不覆盖含失败、计时隔离、一键开关对照、外部锚点）指导 AI 按项目语言与形态自主定制低开销日志收集、旁路监控与核查脚本；附可选 Python 参考模板、反篡改自测与日志开销对照脚本 |
 | [notebook-patching](./notebook-patching/) | Jupyter Notebook (.ipynb) 与 IDE 打开状态下的受限文件快速安全修改工作流，规避内联转义与 Auto-Save 内存覆盖冲突 |
 | [3d-printing-cad-design](./3d-printing-cad-design/) | 3D 打印机械 CAD 全流程：build123d / CadQuery 参数化建模、水密性网格校验、STEP→GLB 离线预览、制造交付打包 |
 | [m5stack-dev-assistant](./m5stack-dev-assistant/) | M5Stack（默认 M5StickS3）开发全流程五合一：环境初始化 / 编译 / 烧录 / 串口监视 / 恢复默认程序，按意图路由到子流程；环境扫描、FQBN、下载模式与失败即停纪律各留一份；整理自市场插件同名五技能 |

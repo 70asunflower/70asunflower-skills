@@ -1,5 +1,7 @@
 # 无侵入采集与防伪造模式
 
+> 本文档总结跨语言通用的低开销采集与防伪造模式；下方代码与配置以 Python/TOML 示意，C++/CUDA、Rust、Shell 批处理或嵌入式项目可按自身惯用原语等价实现，不必死套固定类或文件名。
+
 ## 目录
 
 - 计时区间规则
@@ -67,13 +69,13 @@ level = 2          # 0 关闭 / 1 摘要 / 2 审计 / 3 取证
 sample_interval_s = 1.0
 ```
 
-- 优先级：命令行 `--telemetry` > 环境变量 `EXP_TELEMETRY_LEVEL` > 配置文件 > 默认（建议 2，或显式指定 0 做基线）；模板里提供 `resolve_telemetry_level()`。
+- 优先级：命令行参数 > 环境变量 > 配置文件 > 默认值。档位数量（如 2 档 `off/on` 或 4 档 `0–3`）与开关命名按项目既有习惯定制即可（Python 参考模板默认使用 `EXP_TELEMETRY_LEVEL` 与 `resolve_telemetry_level()`）。
 - 实际生效级别写入 `manifest.json` 与 `result.json` 的 `requested/effective`；关闭时不得偷偷写 L2 文件。
 - 每个级别在代码里对应明确的开关判断，不要用"文件是否存在"猜级别。
 
 ## 控制端采集与 nonce
 
-- 控制端（人的电脑）在运行前用 `python assets/evidence.py nonce` 生成 `nonce`，通过环境变量 `EXP_RUN_NONCE` 或参数传给执行端，同时写入自己的记录。
+- 控制端（人的电脑）在运行前生成随机 `nonce`（可借助 `python assets/evidence.py nonce` 或任意随机串工具），通过环境变量（如 `EXP_RUN_NONCE`）或命令行参数传给执行端，同时写入自己的记录。
 - 运行结束后，控制端用 SSH 直接拉取设备上的原始日志与结果到自己的归档目录，计算哈希并写 `checksums.sha256`；不要只接收执行端复制过来的文件。
 - 校验时用 `verify_run.py <run_dir> --expected-nonce <nonce>`，要求 `nonce` 出现在 `manifest.json` 与每个非空事件流的全部事件中；只出现在 manifest 或首末事件都可能被补写或中间拼接。
 - 最稳的形态：控制端启动一个看门狗，在运行窗口内周期性记录设备上的进程、GPU 利用率与时间戳，和结果里的运行窗口对齐。
